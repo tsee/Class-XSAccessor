@@ -46,6 +46,7 @@
 #undef PERL_CORE
 #endif
 
+#define NEED_croak_xs_usage
 #include "ppport.h"
 
 #include "cxsa_main.h"

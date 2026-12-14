@@ -21,7 +21,7 @@
 
 
 #ifndef croak_xs_usage
-#define croak_xs_usage(cv,msg) croak(aTHX_ "Usage: %s(%s)", GvNAME(CvGV(cv)), msg)
+#define croak_xs_usage(cv,msg) croak("Usage: %s(%s)", GvNAME(CvGV(cv)), msg)
 #endif
 
 #define CXSA_HASH_STORE(hv, readfrom, newvalue) STMT_START {                        \

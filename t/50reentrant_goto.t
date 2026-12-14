@@ -49,12 +49,16 @@ TODO: {
         is ($obj->$name, 'a', "Accessor read works ($name pass $pass)" );
         is ($shim_calls, 1, "Shim called ($name pass $pass)" );
 
+        my $usage_re = $] < 5.010001
+          ? qr/Usage\: (?:FooRO::$name|Class::XSAccessor::getter)\(self\)/
+          : qr/Usage\: FooRO::$name\(self\)/;
+
         eval { $obj->$name ('ack!') };
-        like ($@, qr/Usage\: FooRO::$name\(self\)/, "Exception from R/O accessor thrown ($name pass $pass)" );
+        like ($@, $usage_re, "Exception from R/O accessor thrown ($name pass $pass)" );
         is ($shim_calls, 2, "Shim called anyway ($name pass $pass)" );
 
         eval { $obj->$name ('ick!') };
-        like ($@, qr/Usage\: FooRO::$name\(self\)/, "Exception from R/O accessor thrown once again ($name pass $pass)" );
+        like ($@, $usage_re, "Exception from R/O accessor thrown once again ($name pass $pass)" );
         is ($shim_calls, 3, "Shim called again ($name pass $pass)" );
       } or diag $@
     }
