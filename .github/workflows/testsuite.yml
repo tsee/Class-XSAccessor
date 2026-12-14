@@ -189,6 +189,7 @@ jobs:
   perl-rc-stack:
     name: "linux Perl 5.42 -DPERL_RC_STACK"
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
 
     steps:
       - uses: actions/checkout@v4
@@ -218,4 +219,4 @@ jobs:
       - name: Build
         run: make
       - name: Test
-        run: make test
+        run: timeout 180 make test
