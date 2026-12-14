@@ -25,6 +25,9 @@ t/07hash_boolean.t
 t/08hash_entersub.t
 t/09hash_use_hash.t
 t/10hash_lvalue.t
+t/17entersub_reentrancy.t
+t/18constructor_compat.t
+t/19taint.t
 t/31array_basic.t
 t/32array_accessor.t
 t/33array_predicate.t
@@ -45,6 +48,7 @@ t/74_security_xsa11.t
 t/75_security_xsa04.t
 t/76_array_getter_predicate.t
 t/80threadbomb.t
+t/81array_threadbomb.t
 XS/Array.xs
 XS/Hash.xs
 XS/HashCACompat.xs
