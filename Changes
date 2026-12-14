@@ -1,12 +1,13 @@
 Revision history for Perl extension Class-XSAccessor.
 
-1.20 - 2026-12-14
+1.19_02 - 2026-12-14
 
   [Correctness & Portability]
   - Support PERL_RC_STACK on Perl 5.40+ with native rpp_* stack operations
     inside custom entersub PP ops.
-  - Define PERL_NO_GET_CONTEXT unconditionally and pass pTHX_/aTHX_ cleanly;
-    remove the legacy PERL_CORE hack around XSUB.h.
+  - Define PERL_NO_GET_CONTEXT unconditionally and pass pTHX_/aTHX_ cleanly
+    (fixing 1.19_01 Windows Perl 5.8-5.16 my_perl build failures); remove the
+    legacy PERL_CORE hack around XSUB.h.
   - Fix lvalue_accessor PVLV/magic/refcount leaks on both hash and array
     accessors.
   - Store array slot indices directly in XSANY.any_i32, eliminating the
@@ -16,7 +17,8 @@ Revision history for Perl extension Class-XSAccessor.
   - Fix tied/restricted hash semantics, scalar GETMAGIC/SETMAGIC,
     stack-reallocation safety during DESTROY, and uneven constructor leaks.
   - Use PerlMemShared_* for the thread-shared hash key registry (fixing
-    PERL_TRACK_MEMPOOL panics under -DDEBUGGING + USE_ITHREADS) and guard
+    PERL_TRACK_MEMPOOL panics under -DDEBUGGING + USE_ITHREADS and 1.19_01
+    Windows PERL_IMPLICIT_SYS VMem crashes in t/80threadbomb.t) and guard
     the global lock with ENTER/SAVEDESTRUCTOR_X/LEAVE.
   - Upgrade ppport.h from Devel::PPPort 3.62 to 3.72 and fix Perl 5.8
     croak_xs_usage formatting.
@@ -35,6 +37,8 @@ Revision history for Perl extension Class-XSAccessor.
     array_getter (-8.4%), array_setter_void (-13.3%).
 
   [Testing & CI]
+  - Fix t/71_security_xsa02.t on 32-bit IV Perls ($Config{ivsize} < 8,
+    e.g. armv6l-linux) where SvIV(4294967296) saturates to -1.
   - Expand test suite to 40 test files (828 tests) covering UTF-8 keys,
     tied/restricted containers, placeholders, FieldHash, scalar magic,
     refcounts/leaks, calling contexts, reentrancy, taint, and CV reuse.
