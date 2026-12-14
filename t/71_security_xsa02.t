@@ -31,11 +31,12 @@ eval { Class::XSAccessor::Array::newxs_setter("TestPkgXS::set_huge", 10_000_001,
 like($@, qr/array index/i, "newxs_setter rejects huge array index");
 
 eval { Class::XSAccessor::Array::newxs_getter("TestPkgXS::get_64bit", 4294967296) };
+my $err = $@;
 if ($Config{ivsize} >= 8) {
-  like($@, qr/Invalid array index 4294967296: must be between 0 and 10000000/, "64-bit index formatted without truncation");
+  like($err, qr/Invalid array index 4294967296: must be between 0 and 10000000/, "64-bit index formatted without truncation");
 }
 else {
-  like($@, qr/Invalid array index -?\d+: must be between 0 and 10000000/, "out-of-range index > 32-bit IV rejected");
+  like($err, qr/Invalid array index -?\d+: must be between 0 and 10000000/, "out-of-range index > 32-bit IV rejected");
 }
 
 # 11-14: Valid array indices work correctly
