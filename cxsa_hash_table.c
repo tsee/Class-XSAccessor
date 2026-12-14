@@ -42,12 +42,13 @@ CXSA_HashTable_new(pTHX_ UV size, NV threshold) {
 }
 
 HashTableEntry*
-CXSA_HashTable_find(HashTable* table, const char* key, STRLEN len) {
+CXSA_HashTable_find(HashTable* table, const char* key, I32 len) {
     HashTableEntry* entry;
-    UV index = CXSA_string_hash(key, len) & (table->size - 1);
+    const STRLEN bytelen = (STRLEN)(len < 0 ? -len : len);
+    UV index = CXSA_string_hash(key, (int)bytelen) & (table->size - 1);
 
     for (entry = table->array[index]; entry; entry = entry->next) {
-        if (entry->len == len && memcmp(entry->key, key, len) == 0)
+        if (entry->len == len && memcmp(entry->key, key, bytelen) == 0)
             break;
     }
 
@@ -84,13 +85,13 @@ CXSA_HashTable_delete(HashTable* table, const char* key, STRLEN len) {
 */
 
 void *
-CXSA_HashTable_fetch(HashTable* table, const char* key, STRLEN len) {
+CXSA_HashTable_fetch(HashTable* table, const char* key, I32 len) {
     HashTableEntry const * const entry = CXSA_HashTable_find(table, key, len);
     return entry ? entry->value : NULL;
 }
 
 void *
-CXSA_HashTable_store(pTHX_ HashTable* table, const char* key, STRLEN len, void * value) {
+CXSA_HashTable_store(pTHX_ HashTable* table, const char* key, I32 len, void * value) {
     void * retval = NULL;
     HashTableEntry* entry = CXSA_HashTable_find(table, key, len);
 
@@ -98,12 +99,13 @@ CXSA_HashTable_store(pTHX_ HashTable* table, const char* key, STRLEN len, void *
         retval = entry->value;
         entry->value = value;
     } else {
-        const UV index = CXSA_string_hash(key, len) & (table->size - 1);
+        const STRLEN bytelen = (STRLEN)(len < 0 ? -len : len);
+        const UV index = CXSA_string_hash(key, (int)bytelen) & (table->size - 1);
         cxa_malloc(entry, 1, HashTableEntry);
-        cxa_malloc(entry->key, (len + 1), char);
+        cxa_malloc(entry->key, (bytelen + 1), char);
 
-        cxa_memcpy((char*) entry->key, (char*) key, len, char);
-        ((char*) entry->key)[len] = '\0';
+        cxa_memcpy((char*) entry->key, (char*) key, bytelen, char);
+        ((char*) entry->key)[bytelen] = '\0';
         entry->len   = len;
         entry->value = value;
         entry->next  = table->array[index];
@@ -144,7 +146,8 @@ CXSA_HashTable_grow(pTHX_ HashTable* table) {
         current_entry_ptr = array + oldsize;
 
         for (entry_ptr = array, entry = *array; entry; entry = *entry_ptr) {
-            UV index = CXSA_string_hash(entry->key, entry->len) & (newsize - 1);
+            const STRLEN e_bytelen = (STRLEN)(entry->len < 0 ? -entry->len : entry->len);
+            UV index = CXSA_string_hash(entry->key, (int)e_bytelen) & (newsize - 1);
 
             if (index != i) {
                 *entry_ptr = entry->next;

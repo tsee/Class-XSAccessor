@@ -37,7 +37,7 @@ struct autoxs_hashkey_str {
    */
 };
 
-autoxs_hashkey * get_hashkey(pTHX_ const char* key, const I32 len);
+autoxs_hashkey * get_hashkey(pTHX_ const char* key, const STRLEN keylen, bool is_utf8);
 
 /* Macro to encapsulate fetching of a hashkey struct pointer for the actual
  * XSUBs */

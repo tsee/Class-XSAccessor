@@ -14,7 +14,7 @@
 typedef struct HashTableEntry {
     struct HashTableEntry* next;
     const char* key;
-    STRLEN len;
+    I32 len;
     void * value;
 } HashTableEntry;
 
@@ -25,10 +25,10 @@ typedef struct {
     NV threshold;
 } HashTable;
 
-/* void * CXSA_HashTable_delete(pTHX_ HashTable* table, const char* key, STRLEN len); */
-void * CXSA_HashTable_fetch(HashTable* table, const char* key, STRLEN len);
-void * CXSA_HashTable_store(pTHX_ HashTable* table, const char* key, STRLEN len, void * value);
-HashTableEntry* CXSA_HashTable_find(HashTable* table, const char* key, STRLEN len);
+/* void * CXSA_HashTable_delete(pTHX_ HashTable* table, const char* key, I32 len); */
+void * CXSA_HashTable_fetch(HashTable* table, const char* key, I32 len);
+void * CXSA_HashTable_store(pTHX_ HashTable* table, const char* key, I32 len, void * value);
+HashTableEntry* CXSA_HashTable_find(HashTable* table, const char* key, I32 len);
 HashTable* CXSA_HashTable_new(pTHX_ UV size, NV threshold);
 void CXSA_HashTable_clear(pTHX_ HashTable *table, bool do_release_values);
 void CXSA_HashTable_free(pTHX_ HashTable* table, bool do_release_values);

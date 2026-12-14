@@ -267,26 +267,27 @@ newxs_getter(namesv, keysv)
     char *name;
     char *key;
     STRLEN namelen, keylen;
+    bool is_utf8;
   PPCODE:
     name = SvPV(namesv, namelen);
     key = SvPV(keysv, keylen);
+    is_utf8 = cBOOL(SvUTF8(keysv));
     switch (ix) {
     case 0: /* newxs_getter */
-      INSTALL_NEW_CV_HASH_OBJ(name, CXAH(getter), key, keylen);
+      INSTALL_NEW_CV_HASH_OBJ(name, CXAH(getter), key, keylen, is_utf8);
       break;
     case 1: { /* newxs_lvalue_accessor */
-        CV* cv;
-        INSTALL_NEW_CV_HASH_OBJ(name, CXAH(lvalue_accessor), key, keylen);
+        INSTALL_NEW_CV_HASH_OBJ(name, CXAH(lvalue_accessor), key, keylen, is_utf8);
         /* Make the CV lvalue-able. "cv" was set by the previous macro */
         CvLVALUE_on(cv);
       }
       break;
     case 2:
     case 3:
-      INSTALL_NEW_CV_HASH_OBJ(name, CXAH(defined_predicate), key, keylen);
+      INSTALL_NEW_CV_HASH_OBJ(name, CXAH(defined_predicate), key, keylen, is_utf8);
       break;
     case 4:
-      INSTALL_NEW_CV_HASH_OBJ(name, CXAH(exists_predicate), key, keylen);
+      INSTALL_NEW_CV_HASH_OBJ(name, CXAH(exists_predicate), key, keylen, is_utf8);
       break;
     default:
       croak("Invalid alias of newxs_getter called");
@@ -304,20 +305,22 @@ newxs_setter(namesv, keysv, chained)
     char *name;
     char *key;
     STRLEN namelen, keylen;
+    bool is_utf8;
   PPCODE:
     name = SvPV(namesv, namelen);
     key = SvPV(keysv, keylen);
+    is_utf8 = cBOOL(SvUTF8(keysv));
     if (ix == 0) { /* newxs_setter */
-    if (chained)
-      INSTALL_NEW_CV_HASH_OBJ(name, CXAH(chained_setter), key, keylen);
-    else
-      INSTALL_NEW_CV_HASH_OBJ(name, CXAH(setter), key, keylen);
+      if (chained)
+        INSTALL_NEW_CV_HASH_OBJ(name, CXAH(chained_setter), key, keylen, is_utf8);
+      else
+        INSTALL_NEW_CV_HASH_OBJ(name, CXAH(setter), key, keylen, is_utf8);
     }
     else { /* newxs_accessor */
       if (chained)
-        INSTALL_NEW_CV_HASH_OBJ(name, CXAH(chained_accessor), key, keylen);
+        INSTALL_NEW_CV_HASH_OBJ(name, CXAH(chained_accessor), key, keylen, is_utf8);
       else
-        INSTALL_NEW_CV_HASH_OBJ(name, CXAH(accessor), key, keylen);
+        INSTALL_NEW_CV_HASH_OBJ(name, CXAH(accessor), key, keylen, is_utf8);
     }
 
 void
@@ -352,9 +355,11 @@ newxs_test(namesv, keysv)
     char *name;
     char *key;
     STRLEN namelen, keylen;
+    bool is_utf8;
   PPCODE:
     name = SvPV(namesv, namelen);
     key = SvPV(keysv, keylen);
-    INSTALL_NEW_CV_HASH_OBJ(name, CXAH(test), key, keylen);
+    is_utf8 = cBOOL(SvUTF8(keysv));
+    INSTALL_NEW_CV_HASH_OBJ(name, CXAH(test), key, keylen, is_utf8);
 
 

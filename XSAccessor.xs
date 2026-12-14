@@ -441,12 +441,14 @@ STMT_START {                                                                 \
 /* Install a new XSUB under 'name' and set the function index attribute
  * for hash-based objects. Requires a previous declaration of a CV* cv!
  **/
-#define INSTALL_NEW_CV_HASH_OBJ(name, xsub, obj_hash_key, obj_hash_key_len)  \
-STMT_START {                                                                 \
-  if ((size_t)(obj_hash_key_len) > 10000000)                                 \
-    croak("Hash key length exceeds maximum supported length (10000000)");    \
-  autoxs_hashkey *hk_ptr = get_hashkey(aTHX_ obj_hash_key, obj_hash_key_len);\
-  INSTALL_NEW_CV_WITH_PTR(name, xsub, hk_ptr);                               \
+#define INSTALL_NEW_CV_HASH_OBJ(name, xsub, obj_hash_key, obj_hash_key_len, is_utf8) \
+STMT_START {                                                                         \
+  if ((size_t)(obj_hash_key_len) > 10000000)                                         \
+    croak("Hash key length exceeds maximum supported length (10000000)");            \
+  {                                                                                  \
+    autoxs_hashkey *hk_ptr = get_hashkey(aTHX_ obj_hash_key, obj_hash_key_len, is_utf8); \
+    INSTALL_NEW_CV_WITH_PTR(name, xsub, hk_ptr);                                     \
+  }                                                                                  \
 } STMT_END
 
 #ifdef CXA_ENABLE_ENTERSUB_OPTIMIZATION

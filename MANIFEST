@@ -25,6 +25,7 @@ t/07hash_boolean.t
 t/08hash_entersub.t
 t/09hash_use_hash.t
 t/10hash_lvalue.t
+t/12hash_utf8_keys.t
 t/15refcounts_leaks.t
 t/16contexts.t
 t/17entersub_reentrancy.t
