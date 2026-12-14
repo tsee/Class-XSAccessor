@@ -89,8 +89,39 @@ STMT_START {                                                        \
   SvSetMagicSV(*cxsa_svp, (newvalue));                                           \
 } STMT_END
 
+PERL_STATIC_INLINE SV **
+cxsa_array_fetch_fast(pTHX_ AV *av, const I32 index) {
+    if (LIKELY(!SvRMAGICAL(av))) {
+        const SSize_t size = AvFILLp(av) + 1;
+        if (LIKELY((Size_t)index < (Size_t)size)) {
+            SV ** const svp = &AvARRAY(av)[index];
+#if PERL_BCDVERSION < 0x5020000
+            if (LIKELY(*svp != NULL && *svp != &PL_sv_undef))
+#else
+            if (LIKELY(*svp != NULL))
+#endif
+                return svp;
+        }
+        return NULL;
+    }
+    return av_fetch(av, index, 0);
+}
+
+PERL_STATIC_INLINE SV **
+cxsa_array_fetch_lvalue_fast(pTHX_ AV *av, const I32 index) {
+    if (LIKELY(!SvRMAGICAL(av))) {
+        const SSize_t size = AvFILLp(av) + 1;
+        if (LIKELY((Size_t)index < (Size_t)size)) {
+            SV ** const svp = &AvARRAY(av)[index];
+            if (LIKELY(*svp != NULL && *svp != &PL_sv_undef))
+                return svp;
+        }
+    }
+    return av_fetch(av, index, 1);
+}
+
 #define CXSA_ARRAY_STORE(av, index, newvalue) STMT_START {     \
-  SV **cxsa_svp = av_fetch((av), (index), 1);                  \
+  SV **cxsa_svp = cxsa_array_fetch_lvalue_fast(aTHX_ (av), (index)); \
   if (UNLIKELY(cxsa_svp == NULL))                              \
     cxsa_croak_array_store_failed(aTHX);                       \
   SvSetMagicSV(*cxsa_svp, (newvalue));                         \
@@ -795,7 +826,7 @@ cxaa_entersub_getter(pTHX) {
         CXSA_RPP_POP_CV();
         self = *PL_stack_sp;
         CXA_CHECK_ARRAY(self);
-        svp = av_fetch((AV *)SvRV(self), index, 0);
+        svp = cxsa_array_fetch_fast(aTHX_ (AV *)SvRV(self), index);
         if (LIKELY(svp != NULL))
             CXSA_RPP_REPLACE_1_1(*svp);
         else
@@ -824,7 +855,7 @@ cxaa_entersub_lvalue_accessor(pTHX) {
         CXSA_RPP_POP_CV();
         self = *PL_stack_sp;
         CXA_CHECK_ARRAY(self);
-        svp = av_fetch((AV *)SvRV(self), index, 1);
+        svp = cxsa_array_fetch_lvalue_fast(aTHX_ (AV *)SvRV(self), index);
         if (LIKELY(svp != NULL))
             CXSA_RPP_REPLACE_1_1(*svp);
         else
@@ -910,7 +941,7 @@ cxaa_entersub_accessor(pTHX) {
             CXSA_RPP_POP_CV();
             self = *PL_stack_sp;
             CXA_CHECK_ARRAY(self);
-            svp = av_fetch((AV *)SvRV(self), index, 0);
+            svp = cxsa_array_fetch_fast(aTHX_ (AV *)SvRV(self), index);
             if (LIKELY(svp != NULL))
                 CXSA_RPP_REPLACE_1_1(*svp);
             else
@@ -953,7 +984,7 @@ cxaa_entersub_chained_accessor(pTHX) {
             CXSA_RPP_POP_CV();
             self = *PL_stack_sp;
             CXA_CHECK_ARRAY(self);
-            svp = av_fetch((AV *)SvRV(self), index, 0);
+            svp = cxsa_array_fetch_fast(aTHX_ (AV *)SvRV(self), index);
             if (LIKELY(svp != NULL))
                 CXSA_RPP_REPLACE_1_1(*svp);
             else
@@ -999,7 +1030,7 @@ cxaa_entersub_predicate(pTHX) {
         CXSA_RPP_POP_CV();
         self = *PL_stack_sp;
         CXA_CHECK_ARRAY(self);
-        svp = av_fetch((AV *)SvRV(self), index, 0);
+        svp = cxsa_array_fetch_fast(aTHX_ (AV *)SvRV(self), index);
         if (svp != NULL) {
             SV * const val = *svp;
             SvGETMAGIC(val);

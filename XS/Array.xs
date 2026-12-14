@@ -15,7 +15,7 @@ getter(self)
   PPCODE:
     CXA_CHECK_ARRAY(self);
     CXAA_OPTIMIZE_ENTERSUB(getter);
-    if (LIKELY((svp = av_fetch((AV *)SvRV(self), index, 0)) != NULL)) {
+    if (LIKELY((svp = cxsa_array_fetch_fast(aTHX_ (AV *)SvRV(self), index)) != NULL)) {
       ST(0) = svp[0];
       XSRETURN(1);
     }
@@ -32,7 +32,7 @@ lvalue_accessor(self)
   PPCODE:
     CXA_CHECK_ARRAY(self);
     CXAA_OPTIMIZE_ENTERSUB(lvalue_accessor);
-    if (LIKELY((svp = av_fetch((AV *)SvRV(self), index, 1)) != NULL)) {
+    if (LIKELY((svp = cxsa_array_fetch_lvalue_fast(aTHX_ (AV *)SvRV(self), index)) != NULL)) {
       ST(0) = *svp;
       XSRETURN(1);
     }
@@ -90,7 +90,7 @@ accessor(self, ...)
       XSRETURN(1);
     }
     else {
-      if (LIKELY((svp = av_fetch((AV *)SvRV(self), index, 0)) != NULL)) {
+      if (LIKELY((svp = cxsa_array_fetch_fast(aTHX_ (AV *)SvRV(self), index)) != NULL)) {
         ST(0) = svp[0];
         XSRETURN(1);
       }
@@ -117,7 +117,7 @@ chained_accessor(self, ...)
       XSRETURN(1);
     }
     else {
-      if (LIKELY((svp = av_fetch((AV *)SvRV(self), index, 0)) != NULL)) {
+      if (LIKELY((svp = cxsa_array_fetch_fast(aTHX_ (AV *)SvRV(self), index)) != NULL)) {
         ST(0) = svp[0];
         XSRETURN(1);
       }
@@ -135,7 +135,7 @@ predicate(self)
   PPCODE:
     CXA_CHECK_ARRAY(self);
     CXAA_OPTIMIZE_ENTERSUB(predicate);
-    if ((svp = av_fetch((AV *)SvRV(self), index, 0))) {
+    if ((svp = cxsa_array_fetch_fast(aTHX_ (AV *)SvRV(self), index))) {
       SV *sv = *svp;
       SvGETMAGIC(sv);
       if (SvOK(sv))
