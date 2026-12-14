@@ -153,13 +153,13 @@ constructor(class, ...)
   PPCODE:
     CXAA_OPTIMIZE_ENTERSUB(constructor);
 
-    if (!SvOK(class)) {
+    if (UNLIKELY(!SvOK(class))) {
       croak("Can't call constructor on an undefined value");
     }
 
     if (SvROK(class)) {
       SV* const referent = SvRV(class);
-      if (!SvOBJECT(referent)) {
+      if (UNLIKELY(!SvOBJECT(referent))) {
         croak("Can't call constructor on an unblessed reference");
       }
       stash = SvSTASH(referent);
@@ -168,7 +168,7 @@ constructor(class, ...)
       stash = gv_stashsv(class, GV_ADD);
     }
 
-    if (!stash) {
+    if (UNLIKELY(!stash)) {
       croak("Can't bless into an invalid package");
     }
 
@@ -177,7 +177,8 @@ constructor(class, ...)
     /* we ignore arguments. See Class::XSAccessor's XS code for
      * how we'd use them in case of bless {@_} => $class.
      */
-    PUSHs(sv_2mortal(obj));
+    ST(0) = sv_2mortal(obj);
+    XSRETURN(1);
 
 void
 newxs_getter(namesv, index)

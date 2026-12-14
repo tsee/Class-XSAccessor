@@ -170,13 +170,13 @@ constructor(class, ...)
   PPCODE:
     CXAH_OPTIMIZE_ENTERSUB(constructor);
 
-    if (!SvOK(class)) {
+    if (UNLIKELY(!SvOK(class))) {
       croak("Can't call constructor on an undefined value");
     }
 
     if (SvROK(class)) {
       SV* const referent = SvRV(class);
-      if (!SvOBJECT(referent)) {
+      if (UNLIKELY(!SvOBJECT(referent))) {
         croak("Can't call constructor on an unblessed reference");
       }
       stash = SvSTASH(referent);
@@ -185,26 +185,28 @@ constructor(class, ...)
       stash = gv_stashsv(class, GV_ADD);
     }
 
-    if (!stash) {
+    if (UNLIKELY(!stash)) {
       croak("Can't bless into an invalid package");
     }
 
+    if (UNLIKELY(items > 1 && !(items & 1))) {
+      croak("Uneven number of arguments to constructor.");
+    }
+
     hash = newHV();
-    obj = sv_bless(newRV_noinc((SV *)hash), stash);
+    obj = sv_2mortal(sv_bless(newRV_noinc((SV *)hash), stash));
 
     if (items > 1) {
-      /* if @_ - 1 (for $class) is even: most compilers probably convert items % 2 into this, but just in case */
-      if (items & 1) {
-        for (iStack = 1; iStack < items; iStack += 2) {
-          /* we could check for the hv_store_ent return value, but perl doesn't in this situation (see pp_anonhash) */
-          (void)hv_store_ent(hash, ST(iStack), newSVsv(ST(iStack+1)), 0);
-        }
-      } else {
-        croak("Uneven number of arguments to constructor.");
+      if (items >= 13)
+        hv_ksplit(hash, (IV)((items - 1) >> 1));
+      for (iStack = 1; iStack < items; iStack += 2) {
+        /* we could check for the hv_store_ent return value, but perl doesn't in this situation (see pp_anonhash) */
+        (void)hv_store_ent(hash, ST(iStack), newSVsv(ST(iStack+1)), 0);
       }
     }
 
-    PUSHs(sv_2mortal(obj));
+    ST(0) = obj;
+    XSRETURN(1);
 
 void
 constant_false(self)
