@@ -1,6 +1,10 @@
 #ifndef cxsa_main_h_
 #define cxsa_main_h_
 
+#ifndef PERL_NO_GET_CONTEXT
+#define PERL_NO_GET_CONTEXT
+#endif
+
 #include "EXTERN.h"
 #include "perl.h"
 #include "ppport.h"

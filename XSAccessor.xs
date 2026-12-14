@@ -1,4 +1,4 @@
-#ifdef WIN32 /* Win32 doesn't get PERL_CORE, so use the next best thing */
+#ifndef PERL_NO_GET_CONTEXT
 #define PERL_NO_GET_CONTEXT
 #endif
 
@@ -446,7 +446,7 @@ BOOT:
 CXA_DEFAULT_ENTERSUB = PL_ppaddr[OP_ENTERSUB];
 #endif
 #ifdef USE_ITHREADS
-_init_cxsa_lock(&CXSAccessor_lock); /* cf. CXSAccessor.h */
+_init_cxsa_lock(aTHX_ &CXSAccessor_lock); /* cf. cxsa_locking.h */
 #endif /* USE_ITHREADS */
 /*
  * testing the hashtable implementation...

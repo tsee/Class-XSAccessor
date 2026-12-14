@@ -1,6 +1,10 @@
 #ifndef cxsa_locking_h_
 #define cxsa_locking_h_
 
+#ifndef PERL_NO_GET_CONTEXT
+#define PERL_NO_GET_CONTEXT
+#endif
+
 #include "EXTERN.h"
 #include "perl.h"
 #include "ppport.h"
@@ -20,7 +24,7 @@ typedef struct {
 
 extern cxsa_global_lock CXSAccessor_lock;
 
-void _init_cxsa_lock(cxsa_global_lock* theLock);
+void _init_cxsa_lock(pTHX_ cxsa_global_lock* theLock);
 
 #define CXSA_ACQUIRE_GLOBAL_LOCK(theLock)     \
 STMT_START {                                  \

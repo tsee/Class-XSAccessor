@@ -19,7 +19,7 @@
 #define CXSA_string_hash(str, len) CXSA_MurmurHashNeutral2(str, len, 12345678)
 
 HashTable*
-CXSA_HashTable_new(UV size, NV threshold) {
+CXSA_HashTable_new(pTHX_ UV size, NV threshold) {
     HashTable* table;
 
     if ((size < 2) || (size & (size - 1))) {
@@ -90,7 +90,7 @@ CXSA_HashTable_fetch(HashTable* table, const char* key, STRLEN len) {
 }
 
 void *
-CXSA_HashTable_store(HashTable* table, const char* key, STRLEN len, void * value) {
+CXSA_HashTable_store(pTHX_ HashTable* table, const char* key, STRLEN len, void * value) {
     void * retval = NULL;
     HashTableEntry* entry = CXSA_HashTable_find(table, key, len);
 
@@ -112,7 +112,7 @@ CXSA_HashTable_store(HashTable* table, const char* key, STRLEN len, void * value
         ++(table->items);
 
         if (((NV)table->items / (NV)table->size) > table->threshold)
-            CXSA_HashTable_grow(table);
+            CXSA_HashTable_grow(aTHX_ table);
     }
 
     return retval;
@@ -120,7 +120,7 @@ CXSA_HashTable_store(HashTable* table, const char* key, STRLEN len, void * value
 
 /* double the size of the array */
 void
-CXSA_HashTable_grow(HashTable* table) {
+CXSA_HashTable_grow(pTHX_ HashTable* table) {
     HashTableEntry** array = table->array;
     const UV oldsize = table->size;
     UV newsize = oldsize * 2;
@@ -159,7 +159,8 @@ CXSA_HashTable_grow(HashTable* table) {
 }
 
 void
-CXSA_HashTable_clear(HashTable *table, bool do_release_values) {
+CXSA_HashTable_clear(pTHX_ HashTable *table, bool do_release_values) {
+    PERL_UNUSED_CONTEXT;
     if (table && table->items) {
         HashTableEntry** const array = table->array;
         UV riter = table->size - 1;
@@ -191,9 +192,9 @@ CXSA_HashTable_clear(HashTable *table, bool do_release_values) {
 }
 
 void
-CXSA_HashTable_free(HashTable* table, bool do_release_values) {
+CXSA_HashTable_free(pTHX_ HashTable* table, bool do_release_values) {
     if (table) {
-        CXSA_HashTable_clear(table, do_release_values);
+        CXSA_HashTable_clear(aTHX_ table, do_release_values);
         cxa_free(table->array);
         cxa_free(table);
     }

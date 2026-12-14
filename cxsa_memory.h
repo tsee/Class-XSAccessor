@@ -1,6 +1,10 @@
 #ifndef _cxsa_memory_h_
 #define _cxsa_memory_h_
 
+#ifndef PERL_NO_GET_CONTEXT
+#define PERL_NO_GET_CONTEXT
+#endif
+
 #include "EXTERN.h"
 /* for the STRLEN typedef, for better or for worse */
 #include "perl.h"

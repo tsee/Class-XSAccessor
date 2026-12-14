@@ -30,7 +30,7 @@ I32* CXSAccessor_reverse_arrayindices = NULL;
 
 STATIC
 autoxs_hashkey *
-_new_hashkey(const char* key, const I32 len) {
+_new_hashkey(pTHX_ const char* key, const I32 len) {
   autoxs_hashkey * retval;
   cxa_malloc(retval, 1, autoxs_hashkey);
   retval->next = NULL;
@@ -62,13 +62,13 @@ get_hashkey(pTHX_ const char* key, const I32 len) {
 
   /* init */
   if (CXSAccessor_reverse_hashkeys == NULL)
-    CXSAccessor_reverse_hashkeys = CXSA_HashTable_new(16, 0.9);
+    CXSAccessor_reverse_hashkeys = CXSA_HashTable_new(aTHX_ 16, 0.9);
 
   hashkey = (autoxs_hashkey *) CXSA_HashTable_fetch(CXSAccessor_reverse_hashkeys, key, (STRLEN)len);
   if (hashkey == NULL) { /* does not exist */
-    hashkey = _new_hashkey(key, len);
+    hashkey = _new_hashkey(aTHX_ key, len);
     /* store the new hash key in the reverse lookup table */
-    CXSA_HashTable_store(CXSAccessor_reverse_hashkeys, key, len, hashkey);
+    CXSA_HashTable_store(aTHX_ CXSAccessor_reverse_hashkeys, key, len, hashkey);
   }
 
   CXSA_RELEASE_GLOBAL_LOCK(CXSAccessor_lock);
