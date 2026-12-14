@@ -49,21 +49,13 @@ lvalue_accessor(self)
     /* Get the const hash key struct from the global storage */
     const autoxs_hashkey * readfrom = CXAH_GET_HASHKEY;
     SV** svp;
-    SV* sv;
   PPCODE:
     CXA_CHECK_HASH(self);
     CXAH_OPTIMIZE_ENTERSUB(lvalue_accessor);
     if ((svp = CXSA_HASH_FETCH_LVALUE((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash))) {
-      sv = *svp;
-      sv_upgrade(sv, SVt_PVLV);
-      sv_magic(sv, 0, PERL_MAGIC_ext, Nullch, 0);
-      SvSMAGICAL_on(sv);
-      LvTYPE(sv) = '~';
-      SvREFCNT_inc(sv);
-      LvTARG(sv) = SvREFCNT_inc(sv);
-      SvMAGIC(sv)->mg_virtual = &cxsa_lvalue_acc_magic_vtable;
-      ST(0) = sv;
-      XSRETURN(1);
+      SV *sv = *svp;
+      sp = PL_stack_base + ax - 1;
+      PUSHs(sv);
     }
     else
       XSRETURN_UNDEF;

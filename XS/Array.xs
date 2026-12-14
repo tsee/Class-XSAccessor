@@ -32,21 +32,13 @@ lvalue_accessor(self)
      * We uses it to identify the currently running alias of the accessor. Gollum! */
     const I32 index = CXSAccessor_arrayindices[ix];
     SV** svp;
-    SV* sv;
   PPCODE:
     CXA_CHECK_ARRAY(self);
     CXAA_OPTIMIZE_ENTERSUB(lvalue_accessor);
     if ((svp = av_fetch((AV *)SvRV(self), index, 1))) {
-      sv = *svp;
-      sv_upgrade(sv, SVt_PVLV);
-      sv_magic(sv, 0, PERL_MAGIC_ext, Nullch, 0);
-      SvSMAGICAL_on(sv);
-      LvTYPE(sv) = '~';
-      SvREFCNT_inc(sv);
-      LvTARG(sv) = SvREFCNT_inc(sv);
-      SvMAGIC(sv)->mg_virtual = &cxsa_lvalue_acc_magic_vtable;
-      ST(0) = sv;
-      XSRETURN(1);
+      SV *sv = *svp;
+      sp = PL_stack_base + ax - 1;
+      PUSHs(sv);
     }
     else
       XSRETURN_UNDEF;
