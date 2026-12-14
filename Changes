@@ -1,5 +1,22 @@
 Revision history for Perl extension Class-XSAccessor.
 
+1.20 - UNRELEASED
+
+  - Phase 2 hot-path optimizations: inline hot hash/array accessor bodies into
+    monomorphic entersub PP ops (native rpp_*_NN under PERL_RC_STACK),
+    short-circuit G_VOID setters, return via ST(0)/XSRETURN(1), pre-size
+    constructors with >= 6 pairs via hv_ksplit (fixing uneven-arg HV leak),
+    and move cold croak paths to NOINLINE helpers with UNLIKELY() hints.
+    Abbreviated Dumbbench 0.600 results (Perl 5.40.1, 365f340 vs 625fab3):
+      hash_getter:          45.33 ->  43.25 ns/op (-4.6%, 1.05x)
+      hash_setter_void:     46.04 ->  43.85 ns/op (-4.7%, 1.05x)
+      hash_accessor_read:   45.34 ->  43.09 ns/op (-5.0%, 1.05x)
+      hash_lvalue_write:    49.60 ->  46.17 ns/op (-6.9%, 1.07x)
+      hash_new_12kv:       690.27 -> 628.07 ns/op (-9.0%, 1.10x)
+      array_getter:         47.44 ->  44.99 ns/op (-5.2%, 1.05x)
+      array_setter_void:    44.15 ->  39.08 ns/op (-11.5%, 1.13x)
+      array_lvalue_write:   40.85 ->  37.76 ns/op (-7.6%, 1.08x)
+
 1.19_01 - 2026-10-10
 
   - Fix Class::XSAccessor::Array method installation: ensure getters and
