@@ -1,13 +1,6 @@
 #define NEED_sv_2pv_flags_GLOBAL
 #include "ppport.h"
 
-#define CXSA_ARRAY_STORE(av, index, newvalue) STMT_START {     \
-  SV **cxsa_svp = av_fetch((av), (index), 1);                  \
-  if (cxsa_svp == NULL)                                        \
-    croak("Failed to write new value to array.");              \
-  SvSetMagicSV(*cxsa_svp, (newvalue));                         \
-} STMT_END
-
 MODULE = Class::XSAccessor		PACKAGE = Class::XSAccessor::Array
 PROTOTYPES: DISABLE
 

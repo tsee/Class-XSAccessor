@@ -55,15 +55,73 @@
 #define CXAA(name) XS_Class__XSAccessor__Array_ ## name
 #define CXAH(name) XS_Class__XSAccessor_ ## name
 
-#define CXA_CHECK_HASH(self)                                                            \
-if (!(SvROK(self) && SvTYPE(SvRV(self)) == SVt_PVHV)) {                                 \
-    croak("Class::XSAccessor: invalid instance method invocant: no hash ref supplied"); \
+#if defined(__GNUC__) || defined(__clang__)
+#  define CXSA_NOINLINE __attribute__((noinline))
+#elif defined(_MSC_VER)
+#  define CXSA_NOINLINE __declspec(noinline)
+#else
+#  define CXSA_NOINLINE
+#endif
+
+static CXSA_NOINLINE void
+cxsa_croak_invalid_hash(pTHX) {
+    croak("Class::XSAccessor: invalid instance method invocant: no hash ref supplied");
 }
 
-#define CXA_CHECK_ARRAY(self)                                                            \
-if (!(SvROK(self) && SvTYPE(SvRV(self)) == SVt_PVAV)) {                                  \
-    croak("Class::XSAccessor: invalid instance method invocant: no array ref supplied"); \
+static CXSA_NOINLINE void
+cxsa_croak_invalid_array(pTHX) {
+    croak("Class::XSAccessor: invalid instance method invocant: no array ref supplied");
 }
+
+static CXSA_NOINLINE void
+cxsa_croak_hash_store_failed(pTHX) {
+    croak("Failed to write new value to hash.");
+}
+
+static CXSA_NOINLINE void
+cxsa_croak_array_store_failed(pTHX) {
+    croak("Failed to write new value to array.");
+}
+
+#define CXA_CHECK_HASH(self)                                        \
+STMT_START {                                                        \
+    if (UNLIKELY(!(SvROK(self) && SvTYPE(SvRV(self)) == SVt_PVHV))) \
+        cxsa_croak_invalid_hash(aTHX);                              \
+} STMT_END
+
+#define CXA_CHECK_ARRAY(self)                                       \
+STMT_START {                                                        \
+    if (UNLIKELY(!(SvROK(self) && SvTYPE(SvRV(self)) == SVt_PVAV))) \
+        cxsa_croak_invalid_array(aTHX);                             \
+} STMT_END
+
+#ifdef hv_common_key_len
+#  define CXSA_HASH_FETCH(hv, key, len, hash) \
+      hv_common_key_len((hv), (key), (len), HV_FETCH_JUST_SV, NULL, (hash))
+#  define CXSA_HASH_FETCH_LVALUE(hv, key, len, hash) \
+      hv_common_key_len((hv), (key), (len), (HV_FETCH_JUST_SV|HV_FETCH_LVALUE), NULL, (hash))
+#  define CXSA_HASH_EXISTS(hv, key, len, hash) \
+      hv_common_key_len((hv), (key), (len), HV_FETCH_ISEXISTS, NULL, (hash))
+#else
+#  define CXSA_HASH_FETCH(hv, key, len, hash) hv_fetch((hv), (key), (len), 0)
+#  define CXSA_HASH_FETCH_LVALUE(hv, key, len, hash) hv_fetch((hv), (key), (len), 1)
+#  define CXSA_HASH_EXISTS(hv, key, len, hash) hv_exists((hv), (key), (len))
+#endif
+
+#define CXSA_HASH_STORE(hv, readfrom, newvalue) STMT_START {                     \
+  SV **cxsa_svp = CXSA_HASH_FETCH_LVALUE((hv), (readfrom)->key, (readfrom)->len, \
+                                         (readfrom)->hash);                      \
+  if (UNLIKELY(cxsa_svp == NULL))                                                \
+    cxsa_croak_hash_store_failed(aTHX);                                          \
+  SvSetMagicSV(*cxsa_svp, (newvalue));                                           \
+} STMT_END
+
+#define CXSA_ARRAY_STORE(av, index, newvalue) STMT_START {     \
+  SV **cxsa_svp = av_fetch((av), (index), 1);                  \
+  if (UNLIKELY(cxsa_svp == NULL))                              \
+    cxsa_croak_array_store_failed(aTHX);                       \
+  SvSetMagicSV(*cxsa_svp, (newvalue));                         \
+} STMT_END
 
 /*
  * chocolateboy: 2009-09-06 - 2009-11-14:
@@ -197,18 +255,18 @@ STMT_START {                                                                  \
     }                                                                         \
 } STMT_END
 
-#define CXAH_OPTIMIZE_ENTERSUB(name)                                                \
-STMT_START {                                                                        \
-    if ((PL_op->op_ppaddr == CXA_DEFAULT_ENTERSUB) && CXA_OPTIMIZATION_OK(PL_op)) { \
-        PL_op->op_ppaddr = cxah_entersub_ ## name;                                  \
-    }                                                                               \
+#define CXAH_OPTIMIZE_ENTERSUB(name)                                                          \
+STMT_START {                                                                                  \
+    if (UNLIKELY((PL_op->op_ppaddr == CXA_DEFAULT_ENTERSUB) && CXA_OPTIMIZATION_OK(PL_op))) { \
+        PL_op->op_ppaddr = cxah_entersub_ ## name;                                            \
+    }                                                                                         \
 } STMT_END
 
-#define CXAA_OPTIMIZE_ENTERSUB(name)                                                \
-STMT_START {                                                                        \
-    if ((PL_op->op_ppaddr == CXA_DEFAULT_ENTERSUB) && CXA_OPTIMIZATION_OK(PL_op)) { \
-        PL_op->op_ppaddr = cxaa_entersub_ ## name;                                  \
-    }                                                                               \
+#define CXAA_OPTIMIZE_ENTERSUB(name)                                                          \
+STMT_START {                                                                                  \
+    if (UNLIKELY((PL_op->op_ppaddr == CXA_DEFAULT_ENTERSUB) && CXA_OPTIMIZATION_OK(PL_op))) { \
+        PL_op->op_ppaddr = cxaa_entersub_ ## name;                                            \
+    }                                                                                         \
 } STMT_END
 
 #else /* if CXA_ENABLE_ENTERSUB_OPTIMIZATION is not defined... */
