@@ -24,6 +24,14 @@
 #define croak_xs_usage(cv,msg) croak(aTHX_ "Usage: %s(%s)", GvNAME(CvGV(cv)), msg)
 #endif
 
+#define CXSA_HASH_STORE(hv, readfrom, newvalue) STMT_START {                        \
+  SV **cxsa_svp = CXSA_HASH_FETCH_LVALUE((hv), (readfrom)->key, (readfrom)->len,    \
+                                         (readfrom)->hash);                         \
+  if (cxsa_svp == NULL)                                                             \
+    croak("Failed to write new value to hash.");                                    \
+  SvSetMagicSV(*cxsa_svp, (newvalue));                                              \
+} STMT_END
+
 MODULE = Class::XSAccessor        PACKAGE = Class::XSAccessor
 PROTOTYPES: DISABLE
 
@@ -37,8 +45,10 @@ getter(self)
   PPCODE:
     CXA_CHECK_HASH(self);
     CXAH_OPTIMIZE_ENTERSUB(getter);
-    if ((svp = CXSA_HASH_FETCH((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash)))
+    if ((svp = CXSA_HASH_FETCH((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash))) {
+      sp = PL_stack_base + ax - 1;
       PUSHs(*svp);
+    }
     else
       XSRETURN_UNDEF;
 
@@ -70,8 +80,8 @@ setter(self, newvalue)
   PPCODE:
     CXA_CHECK_HASH(self);
     CXAH_OPTIMIZE_ENTERSUB(setter);
-    if (NULL == hv_store((HV*)SvRV(self), readfrom->key, readfrom->len, newSVsv(newvalue), readfrom->hash))
-      croak("Failed to write new value to hash.");
+    CXSA_HASH_STORE((HV*)SvRV(self), readfrom, newvalue);
+    sp = PL_stack_base + ax - 1;
     PUSHs(newvalue);
 
 void
@@ -84,8 +94,8 @@ chained_setter(self, newvalue)
   PPCODE:
     CXA_CHECK_HASH(self);
     CXAH_OPTIMIZE_ENTERSUB(chained_setter);
-    if (NULL == hv_store((HV*)SvRV(self), readfrom->key, readfrom->len, newSVsv(newvalue), readfrom->hash))
-      croak("Failed to write new value to hash.");
+    CXSA_HASH_STORE((HV*)SvRV(self), readfrom, newvalue);
+    sp = PL_stack_base + ax - 1;
     PUSHs(self);
 
 void
@@ -100,13 +110,15 @@ accessor(self, ...)
     CXAH_OPTIMIZE_ENTERSUB(accessor);
     if (items > 1) {
       SV* newvalue = ST(1);
-      if (NULL == hv_store((HV*)SvRV(self), readfrom->key, readfrom->len, newSVsv(newvalue), readfrom->hash))
-        croak("Failed to write new value to hash.");
+      CXSA_HASH_STORE((HV*)SvRV(self), readfrom, newvalue);
+      sp = PL_stack_base + ax - 1;
       PUSHs(newvalue);
     }
     else {
-      if ((svp = CXSA_HASH_FETCH((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash)))
+      if ((svp = CXSA_HASH_FETCH((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash))) {
+        sp = PL_stack_base + ax - 1;
         PUSHs(*svp);
+      }
       else
         XSRETURN_UNDEF;
     }
@@ -123,13 +135,15 @@ chained_accessor(self, ...)
     CXAH_OPTIMIZE_ENTERSUB(chained_accessor);
     if (items > 1) {
       SV* newvalue = ST(1);
-      if (NULL == hv_store((HV*)SvRV(self), readfrom->key, readfrom->len, newSVsv(newvalue), readfrom->hash))
-        croak("Failed to write new value to hash.");
+      CXSA_HASH_STORE((HV*)SvRV(self), readfrom, newvalue);
+      sp = PL_stack_base + ax - 1;
       PUSHs(self);
     }
     else {
-      if ((svp = CXSA_HASH_FETCH((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash)))
+      if ((svp = CXSA_HASH_FETCH((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash))) {
+        sp = PL_stack_base + ax - 1;
         PUSHs(*svp);
+      }
       else
         XSRETURN_UNDEF;
     }
@@ -143,7 +157,7 @@ exists_predicate(self)
   PPCODE:
     CXA_CHECK_HASH(self);
     CXAH_OPTIMIZE_ENTERSUB(exists_predicate);
-    if ( CXSA_HASH_EXISTS((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash) != NULL )
+    if ( CXSA_HASH_EXISTS((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash) )
       XSRETURN_YES;
     else
       XSRETURN_NO;
@@ -158,10 +172,13 @@ defined_predicate(self)
   PPCODE:
     CXA_CHECK_HASH(self);
     CXAH_OPTIMIZE_ENTERSUB(defined_predicate);
-    if ( ((svp = CXSA_HASH_FETCH((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash))) && SvOK(*svp) )
-      XSRETURN_YES;
-    else
-      XSRETURN_NO;
+    if ((svp = CXSA_HASH_FETCH((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash))) {
+      SV *sv = *svp;
+      SvGETMAGIC(sv);
+      if (SvOK(sv))
+        XSRETURN_YES;
+    }
+    XSRETURN_NO;
 
 void
 constructor(class, ...)
@@ -243,13 +260,15 @@ test(self, ...)
     CXAH_OPTIMIZE_ENTERSUB_TEST(test);
     if (items > 1) {
       SV* newvalue = ST(1);
-      if (NULL == hv_store((HV*)SvRV(self), readfrom->key, readfrom->len, newSVsv(newvalue), readfrom->hash))
-        croak("Failed to write new value to hash.");
+      CXSA_HASH_STORE((HV*)SvRV(self), readfrom, newvalue);
+      sp = PL_stack_base + ax - 1;
       PUSHs(newvalue);
     }
     else {
-      if ((svp = CXSA_HASH_FETCH((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash)))
+      if ((svp = CXSA_HASH_FETCH((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash))) {
+        sp = PL_stack_base + ax - 1;
         PUSHs(*svp);
+      }
       else
         XSRETURN_UNDEF;
     }

@@ -49,6 +49,7 @@ array_setter_init(self, ...)
     }
 
     if ((hashAssignRes = hv_store((HV*)SvRV(self), readfrom->key, readfrom->len, newvalue, readfrom->hash))) {
+      sp = PL_stack_base + ax - 1;
       PUSHs(*hashAssignRes);
     }
     else {
@@ -89,6 +90,7 @@ array_setter(self, ...)
     }
 
     if ((hashAssignRes = hv_store((HV*)SvRV(self), readfrom->key, readfrom->len, newvalue, readfrom->hash))) {
+      sp = PL_stack_base + ax - 1;
       PUSHs(*hashAssignRes);
     }
     else {
@@ -110,8 +112,10 @@ array_accessor_init(self, ...)
     CXAH_OPTIMIZE_ENTERSUB(array_accessor);
     if (items == 1) {
       SV** svp;
-      if ((svp = CXSA_HASH_FETCH((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash)))
+      if ((svp = CXSA_HASH_FETCH((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash))) {
+        sp = PL_stack_base + ax - 1;
         PUSHs(*svp);
+      }
       else
         XSRETURN_UNDEF;
     }
@@ -156,8 +160,10 @@ array_accessor(self, ...)
     CXA_CHECK_HASH(self);
     if (items == 1) {
       SV** svp;
-      if ((svp = CXSA_HASH_FETCH((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash)))
+      if ((svp = CXSA_HASH_FETCH((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash))) {
+        sp = PL_stack_base + ax - 1;
         PUSHs(*svp);
+      }
       else
         XSRETURN_UNDEF;
     }

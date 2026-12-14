@@ -26,6 +26,8 @@ t/08hash_entersub.t
 t/09hash_use_hash.t
 t/10hash_lvalue.t
 t/12hash_utf8_keys.t
+t/13hash_tied_restricted.t
+t/14magic_overload.t
 t/15refcounts_leaks.t
 t/16contexts.t
 t/17entersub_reentrancy.t
@@ -42,6 +44,7 @@ t/38array_use_hash.t
 t/39array_lvalue.t
 t/40hash_bad_call.t
 t/41array_bad_call.t
+t/42array_tied.t
 t/50reentrant_goto.t
 t/70bad_arguments.t
 t/71_security_xsa02.t

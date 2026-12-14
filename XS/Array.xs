@@ -1,6 +1,13 @@
 #define NEED_sv_2pv_flags_GLOBAL
 #include "ppport.h"
 
+#define CXSA_ARRAY_STORE(av, index, newvalue) STMT_START {     \
+  SV **cxsa_svp = av_fetch((av), (index), 1);                  \
+  if (cxsa_svp == NULL)                                        \
+    croak("Failed to write new value to array.");              \
+  SvSetMagicSV(*cxsa_svp, (newvalue));                         \
+} STMT_END
+
 MODULE = Class::XSAccessor		PACKAGE = Class::XSAccessor::Array
 PROTOTYPES: DISABLE
 
@@ -15,8 +22,10 @@ getter(self)
   PPCODE:
     CXA_CHECK_ARRAY(self);
     CXAA_OPTIMIZE_ENTERSUB(getter);
-    if ((svp = av_fetch((AV *)SvRV(self), index, 0)))
+    if ((svp = av_fetch((AV *)SvRV(self), index, 0))) {
+      sp = PL_stack_base + ax - 1;
       PUSHs(svp[0]);
+    }
     else
       XSRETURN_UNDEF;
 
@@ -48,8 +57,8 @@ setter(self, newvalue)
   PPCODE:
     CXA_CHECK_ARRAY(self);
     CXAA_OPTIMIZE_ENTERSUB(setter);
-    if (NULL == av_store((AV*)SvRV(self), index, newSVsv(newvalue)))
-      croak("Failed to write new value to array.");
+    CXSA_ARRAY_STORE((AV *)SvRV(self), index, newvalue);
+    sp = PL_stack_base + ax - 1;
     PUSHs(newvalue);
 
 void
@@ -62,8 +71,8 @@ chained_setter(self, newvalue)
   PPCODE:
     CXA_CHECK_ARRAY(self);
     CXAA_OPTIMIZE_ENTERSUB(chained_setter);
-    if (NULL == av_store((AV*)SvRV(self), index, newSVsv(newvalue)))
-      croak("Failed to write new value to array.");
+    CXSA_ARRAY_STORE((AV *)SvRV(self), index, newvalue);
+    sp = PL_stack_base + ax - 1;
     PUSHs(self);
 
 void
@@ -78,13 +87,15 @@ accessor(self, ...)
     CXAA_OPTIMIZE_ENTERSUB(accessor);
     if (items > 1) {
       SV* newvalue = ST(1);
-      if (NULL == av_store((AV*)SvRV(self), index, newSVsv(newvalue)))
-        croak("Failed to write new value to array.");
+      CXSA_ARRAY_STORE((AV *)SvRV(self), index, newvalue);
+      sp = PL_stack_base + ax - 1;
       PUSHs(newvalue);
     }
     else {
-      if ((svp = av_fetch((AV *)SvRV(self), index, 0)))
+      if ((svp = av_fetch((AV *)SvRV(self), index, 0))) {
+        sp = PL_stack_base + ax - 1;
         PUSHs(svp[0]);
+      }
       else
         XSRETURN_UNDEF;
     }
@@ -101,13 +112,15 @@ chained_accessor(self, ...)
     CXAA_OPTIMIZE_ENTERSUB(chained_accessor);
     if (items > 1) {
       SV* newvalue = ST(1);
-      if (NULL == av_store((AV*)SvRV(self), index, newSVsv(newvalue)))
-        croak("Failed to write new value to array.");
+      CXSA_ARRAY_STORE((AV *)SvRV(self), index, newvalue);
+      sp = PL_stack_base + ax - 1;
       PUSHs(self);
     }
     else {
-      if ((svp = av_fetch((AV *)SvRV(self), index, 0)))
+      if ((svp = av_fetch((AV *)SvRV(self), index, 0))) {
+        sp = PL_stack_base + ax - 1;
         PUSHs(svp[0]);
+      }
       else
         XSRETURN_UNDEF;
     }
@@ -122,10 +135,13 @@ predicate(self)
   PPCODE:
     CXA_CHECK_ARRAY(self);
     CXAA_OPTIMIZE_ENTERSUB(predicate);
-    if ( (svp = av_fetch((AV *)SvRV(self), index, 0)) && SvOK(svp[0]) )
-      XSRETURN_YES;
-    else
-      XSRETURN_NO;
+    if ((svp = av_fetch((AV *)SvRV(self), index, 0))) {
+      SV *sv = *svp;
+      SvGETMAGIC(sv);
+      if (SvOK(sv))
+        XSRETURN_YES;
+    }
+    XSRETURN_NO;
 
 void
 constructor(class, ...)
