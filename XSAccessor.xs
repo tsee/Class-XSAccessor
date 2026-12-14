@@ -38,9 +38,9 @@
  * perlapi.h, which imposes the speed limit.
  */
 
-#ifdef WIN32 /* thanks to Andy Grundman for pointing out problems with this on ActivePerl >= 5.10 */
+#if defined(WIN32) || defined(PERL_RC_STACK) /* thanks to Andy Grundman for pointing out problems with this on ActivePerl >= 5.10 */
 #include "XSUB.h"
-#else /* not WIN32 */
+#else /* not WIN32 / PERL_RC_STACK */
 #define PERL_CORE
 #include "XSUB.h"
 #undef PERL_CORE
@@ -255,6 +255,75 @@ STMT_START {                                                                    
 #endif
 
 #ifdef CXA_ENABLE_ENTERSUB_OPTIMIZATION
+#ifdef PERL_RC_STACK
+
+#define CXAH_GENERATE_ENTERSUB_TEST(name)                                        \
+OP * cxah_entersub_ ## name(pTHX) {                                              \
+    SV * const sv = *PL_stack_sp;                                                \
+    warn("cxah: entersub: inside optimized entersub");                           \
+                                                                                 \
+    if (sv                                                                       \
+        && (SvTYPE(sv) == SVt_PVCV)                                              \
+        && (CvXSUB((CV *)sv) == CXAH(name))                                      \
+    ) {                                                                          \
+        CV * const cv = (CV *)rpp_pop_1_norc();                                  \
+        rpp_invoke_xs(cv);                                                       \
+        SvREFCNT_dec_NN(cv);                                                     \
+        return NORMAL;                                                           \
+    } else { /* not static: disable optimization */                              \
+        if (!sv) {                                                               \
+            warn("cxah: entersub: disabling optimization: SV is null");          \
+        } else if (SvTYPE(sv) != SVt_PVCV) {                                     \
+            warn("cxah: entersub: disabling optimization: SV is not a CV");      \
+        } else {                                                                 \
+            warn("cxah: entersub: disabling optimization: SV is not " # name);   \
+        }                                                                        \
+        CXA_DISABLE_OPTIMIZATION(PL_op); /* make sure it's not reinstated */     \
+        PL_op->op_ppaddr = CXA_DEFAULT_ENTERSUB;                                 \
+        return CXA_DEFAULT_ENTERSUB(aTHX);                                       \
+    }                                                                            \
+}
+
+#define CXAH_GENERATE_ENTERSUB(name)                                                    \
+OP * cxah_entersub_ ## name(pTHX) {                                                     \
+    SV * const sv = *PL_stack_sp;                                                       \
+                                                                                        \
+    if (sv                                                                              \
+        && (SvTYPE(sv) == SVt_PVCV)                                                     \
+        && (CvXSUB((CV *)sv) == CXAH(name))                                             \
+    ) {                                                                                 \
+        CV * const cv = (CV *)rpp_pop_1_norc();                                         \
+        rpp_invoke_xs(cv);                                                              \
+        SvREFCNT_dec_NN(cv);                                                            \
+        return NORMAL;                                                                  \
+    } else { /* not static: disable optimization */                                     \
+        CXA_DISABLE_OPTIMIZATION(PL_op); /* make sure it's not reinstated */            \
+        PL_op->op_ppaddr = CXA_DEFAULT_ENTERSUB;                                        \
+        return CXA_DEFAULT_ENTERSUB(aTHX);                                              \
+    }                                                                                   \
+}
+
+#define CXAA_GENERATE_ENTERSUB(name)                                                    \
+OP * cxaa_entersub_ ## name(pTHX) {                                                     \
+    SV * const sv = *PL_stack_sp;                                                       \
+                                                                                        \
+    if (sv                                                                              \
+        && (SvTYPE(sv) == SVt_PVCV)                                                     \
+        && (CvXSUB((CV *)sv) == CXAA(name))                                             \
+    ) {                                                                                 \
+        CV * const cv = (CV *)rpp_pop_1_norc();                                         \
+        rpp_invoke_xs(cv);                                                              \
+        SvREFCNT_dec_NN(cv);                                                            \
+        return NORMAL;                                                                  \
+    } else { /* not static: disable optimization */                                     \
+        CXA_DISABLE_OPTIMIZATION(PL_op); /* make sure it's not reinstated */            \
+        PL_op->op_ppaddr = CXA_DEFAULT_ENTERSUB;                                        \
+        return CXA_DEFAULT_ENTERSUB(aTHX);                                              \
+    }                                                                                   \
+}
+
+#else /* !PERL_RC_STACK */
+
 #define CXAH_GENERATE_ENTERSUB_TEST(name)                                        \
 OP * cxah_entersub_ ## name(pTHX) {                                              \
     dVAR; dSP; dTOPss;                                                           \
@@ -319,6 +388,7 @@ OP * cxaa_entersub_ ## name(pTHX) {                                             
         return CXA_DEFAULT_ENTERSUB(aTHX);                                              \
     }                                                                                   \
 }
+#endif /* PERL_RC_STACK */
 #endif /* CXA_ENABLE_ENTERSUB_OPTIMIZATION */
 
 /* Install a new XSUB under 'name' and automatically set the file name */
