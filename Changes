@@ -1,21 +1,46 @@
 Revision history for Perl extension Class-XSAccessor.
 
-1.20 - UNRELEASED
+1.20 - 2026-12-14
 
-  - Phase 2 hot-path optimizations: inline hot hash/array accessor bodies into
-    monomorphic entersub PP ops (native rpp_*_NN under PERL_RC_STACK),
-    short-circuit G_VOID setters, return via ST(0)/XSRETURN(1), pre-size
-    constructors with >= 6 pairs via hv_ksplit (fixing uneven-arg HV leak),
-    and move cold croak paths to NOINLINE helpers with UNLIKELY() hints.
-    Abbreviated Dumbbench 0.600 results (Perl 5.40.1, 365f340 vs 625fab3):
-      hash_getter:          45.33 ->  43.25 ns/op (-4.6%, 1.05x)
-      hash_setter_void:     46.04 ->  43.85 ns/op (-4.7%, 1.05x)
-      hash_accessor_read:   45.34 ->  43.09 ns/op (-5.0%, 1.05x)
-      hash_lvalue_write:    49.60 ->  46.17 ns/op (-6.9%, 1.07x)
-      hash_new_12kv:       690.27 -> 628.07 ns/op (-9.0%, 1.10x)
-      array_getter:         47.44 ->  44.99 ns/op (-5.2%, 1.05x)
-      array_setter_void:    44.15 ->  39.08 ns/op (-11.5%, 1.13x)
-      array_lvalue_write:   40.85 ->  37.76 ns/op (-7.6%, 1.08x)
+  [Correctness & Portability]
+  - Support PERL_RC_STACK on Perl 5.40+ with native rpp_* stack operations
+    inside custom entersub PP ops.
+  - Define PERL_NO_GET_CONTEXT unconditionally and pass pTHX_/aTHX_ cleanly;
+    remove the legacy PERL_CORE hack around XSUB.h.
+  - Fix lvalue_accessor PVLV/magic/refcount leaks on both hash and array
+    accessors.
+  - Store array slot indices directly in XSANY.any_i32, eliminating the
+    Class::XSAccessor::Array ithreads realloc race and read autovivification.
+  - Support UTF-8 hash keys with canonical Latin-1 downgrading so byte-
+    identical Latin-1 and upgraded UTF-8 keys map consistently.
+  - Fix tied/restricted hash semantics, scalar GETMAGIC/SETMAGIC,
+    stack-reallocation safety during DESTROY, and uneven constructor leaks.
+  - Use PerlMemShared_* for the thread-shared hash key registry (fixing
+    PERL_TRACK_MEMPOOL panics under -DDEBUGGING + USE_ITHREADS) and guard
+    the global lock with ENTER/SAVEDESTRUCTOR_X/LEAVE.
+  - Upgrade ppport.h from Devel::PPPort 3.62 to 3.72 and fix Perl 5.8
+    croak_xs_usage formatting.
+
+  [Performance]
+  - Inline hot hash and array accessor bodies directly into monomorphic
+    cxah_entersub_* and cxaa_entersub_* OP_ENTERSUB handlers.
+  - Inline HvARRAY bucket probing (for non-magical/non-rehashed hashes)
+    and AvARRAY direct indexing (for non-magical arrays).
+  - Short-circuit G_VOID setters, return single values via ST(0)/XSRETURN(1),
+    pre-size hash constructors with >= 6 pairs via hv_ksplit, and move cold
+    croak paths into NOINLINE helpers with UNLIKELY() hints.
+  - Combined Phase 2 Dumbbench 0.600 gains (Perl 5.40.1, vs 1.19_01 base):
+    hash_getter (-16.7%), hash_setter_void (-15.8%), hash_accessor_write
+    (-17.8%), hash_lvalue_write (-18.2%), hash_new_12kv (-9.0%),
+    array_getter (-8.4%), array_setter_void (-13.3%).
+
+  [Testing & CI]
+  - Expand test suite to 40 test files (828 tests) covering UTF-8 keys,
+    tied/restricted containers, placeholders, FieldHash, scalar magic,
+    refcounts/leaks, calling contexts, reentrancy, taint, and CV reuse.
+  - Modernize GitHub Actions CI across Linux (5.8-5.44 + ARM64), macOS,
+    Windows Strawberry, GCC/Clang strict warnings, ASan+UBSan, and
+    -DPERL_RC_STACK.
 
 1.19_01 - 2026-10-10
 

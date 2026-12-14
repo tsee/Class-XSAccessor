@@ -7,57 +7,52 @@ Class::XSAccessor - Generate fast XS accessors without runtime compilation
 
 # SYNOPSIS
 
-```perl
-package MyClass;
-
-use Class::XSAccessor
-    replace     => 1,   # Replace existing methods (if any)
-    constructor => 'new',
-    getters     => {
+    package MyClass;
+    use Class::XSAccessor
+      replace     => 1,   # Replace existing methods (if any)
+      constructor => 'new',
+      getters     => {
         get_foo => 'foo', # 'foo' is the hash key to access
         get_bar => 'bar',
-    },
-    setters => {
+      },
+      setters => {
         set_foo => 'foo',
         set_bar => 'bar',
-    },
-    accessors => {
+      },
+      accessors => {
         foo => 'foo',
         bar => 'bar',
-    },
-    # "predicates" is an alias for "defined_predicates"
-    defined_predicates => {
+      },
+      # "predicates" is an alias for "defined_predicates"
+      defined_predicates => {
         defined_foo => 'foo',
         defined_bar => 'bar',
-    },
-    exists_predicates => {
+      },
+      exists_predicates => {
         has_foo => 'foo',
         has_bar => 'bar',
-    },
-    lvalue_accessors => { # see below
+      },
+      lvalue_accessors => { # see below
         baz => 'baz', # ...
-    },
-    true  => [ 'is_token', 'is_whitespace' ],
-    false => [ 'significant' ];
-
-# The imported methods are implemented in fast XS.
-
-# normal class code here.
-```
+      },
+      true  => [ 'is_token', 'is_whitespace' ],
+      false => [ 'significant' ];
+    
+    # The imported methods are implemented in fast XS.
+    
+    # normal class code here.
 
 As of version 1.05, some alternative syntax forms are available:
 
-```perl
-package MyClass;
-
-# Options can be passed as a HASH reference, if preferred,
-# which can also help Perl::Tidy to format the statement correctly.
-use Class::XSAccessor {
-    # If the name => key values are always identical,
-    # the following shorthand can be used.
-    accessors => [ 'foo', 'bar' ],
-};
-```
+    package MyClass;
+    
+    # Options can be passed as a HASH reference, if preferred,
+    # which can also help Perl::Tidy to format the statement correctly.
+    use Class::XSAccessor {
+       # If the name => key values are always identical,
+       # the following shorthand can be used.
+       accessors => [ 'foo', 'bar' ],
+    };
 
 # DESCRIPTION
 
@@ -66,7 +61,7 @@ Additionally, it can provide predicates such as `has_foo()` for testing
 whether the attribute `foo` exists in the object (which is different from
 "is defined within the object").
 It only works with objects that are implemented as ordinary hashes.
-[Class::XSAccessor::Array](https://metacpan.org/pod/Class::XSAccessor::Array) implements the same interface for objects
+[Class::XSAccessor::Array](https://metacpan.org/pod/Class%3A%3AXSAccessor%3A%3AArray) implements the same interface for objects
 that use arrays for their internal representation.
 
 Since version 0.10, the module can also generate simple constructors
@@ -75,12 +70,10 @@ Since version 0.10, the module can also generate simple constructors
 `constructors => ['new', 'create', 'spawn']` option.
 These constructors do the equivalent of the following Perl code:
 
-```perl
-sub new {
-    my $class = shift;
-    return bless { @_ }, ref($class) || $class;
-}
-```
+    sub new {
+      my $class = shift;
+      return bless { @_ }, ref($class)||$class;
+    }
 
 That means they can be called on objects and classes but will not
 clone objects entirely. Parameters to `new()` are added to the
@@ -119,14 +112,11 @@ In addition to specifying the types and names of accessors, additional options
 can be supplied which modify behaviour. The options are specified as key/value pairs
 in the same manner as the accessor declaration. For example:
 
-```perl
-use Class::XSAccessor {
-    getters => {
+    use Class::XSAccessor
+      getters => {
         get_foo => 'foo',
-    },
-    replace => 1
-};
-```
+      },
+      replace => 1;
 
 The list of available options is:
 
@@ -160,31 +150,26 @@ yet.
 
 The following example demonstrates an lvalue accessor:
 
-```perl
-package Address;
-
-use Class::XSAccessor {
-    constructor => 'new',
-    lvalue_accessors => { zip_code => 'zip' }
-}
-
-package main;
-
-my $address = Address->new(zip => 2);
-print $address->zip_code, "\n"; # prints 2
-$address->zip_code = 76135; # <--- This is it!
-print $address->zip_code, "\n"; # prints 76135
-```
+    package Address;
+    use Class::XSAccessor
+      constructor => 'new',
+      lvalue_accessors => { zip_code => 'zip' };
+    
+    package main;
+    my $address = Address->new(zip => 2);
+    print $address->zip_code, "\n"; # prints 2
+    $address->zip_code = 76135; # <--- This is it!
+    print $address->zip_code, "\n"; # prints 76135
 
 # CAVEATS
 
-Probably won't work for objects based on _tied_ hashes. But that's a strange thing to do anyway.
+Objects based on _tied_ or restricted hashes (and tied arrays) are supported via automatic fallback to Perl's standard hash/array APIs, while the fast paths target ordinary hashes and arrays.
 
 Scary code exploiting strange XS features.
 
 If you think writing an accessor in XS should be a laughably simple exercise, then
 please contemplate how you could instantiate a new XS accessor for a new hash key
-that's only known at run-time. Note that compiling C code at run-time a la [Inline::C](https://metacpan.org/pod/Inline::C)
+that's only known at run-time. Note that compiling C code at run-time a la [Inline::C](https://metacpan.org/pod/Inline%3A%3AC)
 is a no go.
 
 Threading. With version 1.00, a memory leak has been **fixed**. Previously, a small amount of
@@ -198,17 +183,17 @@ but it will be recycled when the same class, or a similar class, is loaded again
 
 # SEE ALSO
 
-- [Class::XSAccessor::Array](https://metacpan.org/pod/Class::XSAccessor::Array)
+- [Class::XSAccessor::Array](https://metacpan.org/pod/Class%3A%3AXSAccessor%3A%3AArray)
 - [AutoXS](https://metacpan.org/pod/AutoXS)
 
 # AUTHORS
 
-- [Steffen Müller](mailto:smueller@cpan.org)
-- [chocolateboy](mailto:chocolate@cpan.org)
+- Steffen Mueller <cpan@steffen-mueller.net>
+- chocolateboy <chocolate@cpan.org>
 
 # COPYRIGHT AND LICENSE
 
-Copyright (C) 2008-2020 by Steffen Müller
+Copyright (C) 2008-2026 by Steffen Mueller
 
 This library is free software; you can redistribute it and/or modify
 it under the same terms as Perl itself, either Perl version 5.8 or,

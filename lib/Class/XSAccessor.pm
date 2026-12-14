@@ -6,7 +6,7 @@ use Carp qw/croak/;
 use Class::XSAccessor::Heavy;
 use XSLoader;
 
-our $VERSION = '1.19_01';
+our $VERSION = '1.20';
 
 XSLoader::load('Class::XSAccessor', $VERSION);
 
@@ -289,7 +289,7 @@ The following example demonstrates an lvalue accessor:
 
 =head1 CAVEATS
 
-Probably won't work for objects based on I<tied> hashes. But that's a strange thing to do anyway.
+Objects based on I<tied> or restricted hashes (and tied arrays) are supported via automatic fallback to Perl's standard hash/array APIs, while the fast paths target ordinary hashes and arrays.
 
 Scary code exploiting strange XS features.
 

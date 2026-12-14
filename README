@@ -1,10 +1,8 @@
 NAME
-
     Class::XSAccessor - Generate fast XS accessors without runtime
     compilation
 
 SYNOPSIS
-
       package MyClass;
       use Class::XSAccessor
         replace     => 1,   # Replace existing methods (if any)
@@ -21,7 +19,12 @@ SYNOPSIS
           foo => 'foo',
           bar => 'bar',
         },
-        predicates => {
+        # "predicates" is an alias for "defined_predicates"
+        defined_predicates => {
+          defined_foo => 'foo',
+          defined_bar => 'bar',
+        },
+        exists_predicates => {
           has_foo => 'foo',
           has_bar => 'bar',
         },
@@ -30,15 +33,15 @@ SYNOPSIS
         },
         true  => [ 'is_token', 'is_whitespace' ],
         false => [ 'significant' ];
-
+  
       # The imported methods are implemented in fast XS.
-
+  
       # normal class code here.
 
     As of version 1.05, some alternative syntax forms are available:
 
       package MyClass;
-
+  
       # Options can be passed as a HASH reference, if preferred,
       # which can also help Perl::Tidy to format the statement correctly.
       use Class::XSAccessor {
@@ -48,11 +51,11 @@ SYNOPSIS
       };
 
 DESCRIPTION
-
     Class::XSAccessor implements fast read, write and read/write accessors
-    in XS. Additionally, it can provide predicates such as "has_foo()" for
-    testing whether the attribute "foo" is defined in the object. It only
-    works with objects that are implemented as ordinary hashes.
+    in XS. Additionally, it can provide predicates such as has_foo() for
+    testing whether the attribute "foo" exists in the object (which is
+    different from "is defined within the object"). It only works with
+    objects that are implemented as ordinary hashes.
     Class::XSAccessor::Array implements the same interface for objects that
     use arrays for their internal representation.
 
@@ -68,7 +71,7 @@ DESCRIPTION
       }
 
     That means they can be called on objects and classes but will not clone
-    objects entirely. Parameters to "new()" are added to the object.
+    objects entirely. Parameters to new() are added to the object.
 
     The XS accessor methods are between 3 and 4 times faster than typical
     pure-Perl accessors in some simple benchmarking. The lower factor
@@ -91,8 +94,12 @@ DESCRIPTION
     class hierarchy with interfaces such as PPI. These methods are provided
     by the "true" and "false" options - see the synopsis.
 
-OPTIONS
+    "defined_predicates" check whether a given object attribute is defined.
+    "predicates" is an alias for "defined_predicates" for compatibility with
+    older versions of "Class::XSAccessor". "exists_predicates" checks
+    whether the given attribute exists in the object using "exists".
 
+OPTIONS
     In addition to specifying the types and names of accessors, additional
     options can be supplied which modify behaviour. The options are
     specified as key/value pairs in the same manner as the accessor
@@ -124,7 +131,6 @@ OPTIONS
     "class" option allows the target class to be specified.
 
 LVALUES
-
     Support for lvalue accessors via the keyword "lvalue_accessors" was
     added in version 1.08. At this point, THEY ARE CONSIDERED HIGHLY
     EXPERIMENTAL. Furthermore, their performance hasn't been benchmarked
@@ -136,7 +142,7 @@ LVALUES
       use Class::XSAccessor
         constructor => 'new',
         lvalue_accessors => { zip_code => 'zip' };
-
+  
       package main;
       my $address = Address->new(zip => 2);
       print $address->zip_code, "\n"; # prints 2
@@ -144,9 +150,9 @@ LVALUES
       print $address->zip_code, "\n"; # prints 76135
 
 CAVEATS
-
-    Probably won't work for objects based on *tied* hashes. But that's a
-    strange thing to do anyway.
+    Objects based on *tied* or restricted hashes (and tied arrays) are
+    supported via automatic fallback to Perl's standard hash/array APIs,
+    while the fast paths target ordinary hashes and arrays.
 
     Scary code exploiting strange XS features.
 
@@ -167,19 +173,19 @@ CAVEATS
     class, or a similar class, is loaded again in any thread.
 
 SEE ALSO
-
     *   Class::XSAccessor::Array
+
     *   AutoXS
 
 AUTHORS
+    *   Steffen Mueller <cpan@steffen-mueller.net>
 
-    Steffen Mueller <smueller@cpan.org>
-    chocolateboy <chocolate@cpan.org>
+    *   chocolateboy <chocolate@cpan.org>
 
 COPYRIGHT AND LICENSE
-
-    Copyright (C) 2008-2020 by Steffen Mueller
+    Copyright (C) 2008-2026 by Steffen Mueller
 
     This library is free software; you can redistribute it and/or modify it
     under the same terms as Perl itself, either Perl version 5.8 or, at your
     option, any later version of Perl 5 you may have available.
+
