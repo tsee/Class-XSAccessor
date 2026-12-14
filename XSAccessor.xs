@@ -81,12 +81,101 @@ STMT_START {                                                        \
 #  define CXSA_HASH_EXISTS(hv, key, len, hash) hv_exists((hv), (key), (len))
 #endif
 
-#define CXSA_HASH_STORE(hv, readfrom, newvalue) STMT_START {                     \
-  SV **cxsa_svp = CXSA_HASH_FETCH_LVALUE((hv), (readfrom)->key, (readfrom)->len, \
-                                         (readfrom)->hash);                      \
-  if (UNLIKELY(cxsa_svp == NULL))                                                \
-    cxsa_croak_hash_store_failed(aTHX);                                          \
-  SvSetMagicSV(*cxsa_svp, (newvalue));                                           \
+#if (PERL_BCDVERSION >= 0x5008001) && defined(HvARRAY) && defined(HvMAX) \
+    && defined(HeHASH) && defined(HeKLEN) && defined(HeKEY) && defined(HeVAL) \
+    && defined(HeNEXT) && defined(HeKFLAGS) && defined(HVhek_UTF8) \
+    && defined(HVhek_WASUTF8)
+#  ifdef HvREHASH
+#    define CXSA_HV_FAST_OK(hv) (!SvMAGICAL(hv) && !HvREHASH(hv))
+#  else
+#    define CXSA_HV_FAST_OK(hv) (!SvMAGICAL(hv))
+#  endif
+
+PERL_STATIC_INLINE HE *
+cxsa_hv_find_he(HV *hv, const autoxs_hashkey *readfrom) {
+    HE ** const array = HvARRAY(hv);
+    if (LIKELY(array != NULL)) {
+        const U32 hash = readfrom->hash;
+        const I32 slen = readfrom->len;
+        const I32 bytelen = (slen < 0) ? -slen : slen;
+        const U8 want_utf8 = (slen < 0) ? HVhek_UTF8 : 0;
+        HE *entry = array[hash & (I32)HvMAX(hv)];
+
+        for (; entry; entry = HeNEXT(entry)) {
+            if (HeHASH(entry) == hash
+                && HeKLEN(entry) == bytelen
+                && (U8)(HeKFLAGS(entry) & HVhek_UTF8) == want_utf8
+                && memcmp(HeKEY(entry), readfrom->key, (size_t)bytelen) == 0)
+            {
+                return entry;
+            }
+        }
+    }
+    return NULL;
+}
+
+PERL_STATIC_INLINE SV **
+cxsa_hash_fetch_fast(pTHX_ HV *hv, const autoxs_hashkey *readfrom) {
+    if (LIKELY(CXSA_HV_FAST_OK(hv))) {
+        HE * const entry = cxsa_hv_find_he(hv, readfrom);
+        if (LIKELY(entry != NULL)) {
+            return LIKELY(HeVAL(entry) != &PL_sv_placeholder)
+                ? &HeVAL(entry)
+                : NULL;
+        }
+        if (LIKELY(!SvREADONLY(hv)))
+            return NULL;
+    }
+    return CXSA_HASH_FETCH(hv, readfrom->key, readfrom->len, readfrom->hash);
+}
+
+PERL_STATIC_INLINE SV **
+cxsa_hash_fetch_lvalue_fast(pTHX_ HV *hv, const autoxs_hashkey *readfrom) {
+    if (LIKELY(CXSA_HV_FAST_OK(hv))) {
+        HE * const entry = cxsa_hv_find_he(hv, readfrom);
+        if (LIKELY(entry != NULL
+                   && HeVAL(entry) != &PL_sv_placeholder
+                   && !(HeKFLAGS(entry) & HVhek_WASUTF8)))
+        {
+            return &HeVAL(entry);
+        }
+    }
+    return CXSA_HASH_FETCH_LVALUE(hv, readfrom->key, readfrom->len, readfrom->hash);
+}
+
+PERL_STATIC_INLINE int
+cxsa_hash_exists_fast(pTHX_ HV *hv, const autoxs_hashkey *readfrom) {
+    if (LIKELY(CXSA_HV_FAST_OK(hv))) {
+        HE * const entry = cxsa_hv_find_he(hv, readfrom);
+        return entry != NULL && HeVAL(entry) != &PL_sv_placeholder;
+    }
+    return cBOOL(CXSA_HASH_EXISTS(hv, readfrom->key, readfrom->len, readfrom->hash));
+}
+
+#else
+
+PERL_STATIC_INLINE SV **
+cxsa_hash_fetch_fast(pTHX_ HV *hv, const autoxs_hashkey *readfrom) {
+    return CXSA_HASH_FETCH(hv, readfrom->key, readfrom->len, readfrom->hash);
+}
+
+PERL_STATIC_INLINE SV **
+cxsa_hash_fetch_lvalue_fast(pTHX_ HV *hv, const autoxs_hashkey *readfrom) {
+    return CXSA_HASH_FETCH_LVALUE(hv, readfrom->key, readfrom->len, readfrom->hash);
+}
+
+PERL_STATIC_INLINE int
+cxsa_hash_exists_fast(pTHX_ HV *hv, const autoxs_hashkey *readfrom) {
+    return cBOOL(CXSA_HASH_EXISTS(hv, readfrom->key, readfrom->len, readfrom->hash));
+}
+
+#endif
+
+#define CXSA_HASH_STORE(hv, readfrom, newvalue) STMT_START {     \
+  SV **cxsa_svp = cxsa_hash_fetch_lvalue_fast(aTHX_ (hv), (readfrom)); \
+  if (UNLIKELY(cxsa_svp == NULL))                                \
+    cxsa_croak_hash_store_failed(aTHX);                          \
+  SvSetMagicSV(*cxsa_svp, (newvalue));                           \
 } STMT_END
 
 PERL_STATIC_INLINE SV **
@@ -522,7 +611,7 @@ cxah_entersub_getter(pTHX) {
         CXSA_RPP_POP_CV();
         self = *PL_stack_sp;
         CXA_CHECK_HASH(self);
-        svp = CXSA_HASH_FETCH((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash);
+        svp = cxsa_hash_fetch_fast(aTHX_ (HV *)SvRV(self), readfrom);
         if (LIKELY(svp != NULL))
             CXSA_RPP_REPLACE_1_1(*svp);
         else
@@ -551,7 +640,7 @@ cxah_entersub_lvalue_accessor(pTHX) {
         CXSA_RPP_POP_CV();
         self = *PL_stack_sp;
         CXA_CHECK_HASH(self);
-        svp = CXSA_HASH_FETCH_LVALUE((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash);
+        svp = cxsa_hash_fetch_lvalue_fast(aTHX_ (HV *)SvRV(self), readfrom);
         if (LIKELY(svp != NULL))
             CXSA_RPP_REPLACE_1_1(*svp);
         else
@@ -637,7 +726,7 @@ cxah_entersub_accessor(pTHX) {
             CXSA_RPP_POP_CV();
             self = *PL_stack_sp;
             CXA_CHECK_HASH(self);
-            svp = CXSA_HASH_FETCH((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash);
+            svp = cxsa_hash_fetch_fast(aTHX_ (HV *)SvRV(self), readfrom);
             if (LIKELY(svp != NULL))
                 CXSA_RPP_REPLACE_1_1(*svp);
             else
@@ -680,7 +769,7 @@ cxah_entersub_chained_accessor(pTHX) {
             CXSA_RPP_POP_CV();
             self = *PL_stack_sp;
             CXA_CHECK_HASH(self);
-            svp = CXSA_HASH_FETCH((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash);
+            svp = cxsa_hash_fetch_fast(aTHX_ (HV *)SvRV(self), readfrom);
             if (LIKELY(svp != NULL))
                 CXSA_RPP_REPLACE_1_1(*svp);
             else
@@ -726,7 +815,7 @@ cxah_entersub_exists_predicate(pTHX) {
         self = *PL_stack_sp;
         CXA_CHECK_HASH(self);
         CXSA_RPP_REPLACE_1_IMM(
-            CXSA_HASH_EXISTS((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash)
+            cxsa_hash_exists_fast(aTHX_ (HV *)SvRV(self), readfrom)
                 ? &PL_sv_yes
                 : &PL_sv_no
         );
@@ -754,7 +843,7 @@ cxah_entersub_defined_predicate(pTHX) {
         CXSA_RPP_POP_CV();
         self = *PL_stack_sp;
         CXA_CHECK_HASH(self);
-        svp = CXSA_HASH_FETCH((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash);
+        svp = cxsa_hash_fetch_fast(aTHX_ (HV *)SvRV(self), readfrom);
         if (svp != NULL) {
             SV * const val = *svp;
             SvGETMAGIC(val);

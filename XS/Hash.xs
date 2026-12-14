@@ -17,7 +17,7 @@ getter(self)
   PPCODE:
     CXA_CHECK_HASH(self);
     CXAH_OPTIMIZE_ENTERSUB(getter);
-    if (LIKELY((svp = CXSA_HASH_FETCH((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash)) != NULL)) {
+    if (LIKELY((svp = cxsa_hash_fetch_fast(aTHX_ (HV *)SvRV(self), readfrom)) != NULL)) {
       ST(0) = *svp;
       XSRETURN(1);
     }
@@ -34,7 +34,7 @@ lvalue_accessor(self)
   PPCODE:
     CXA_CHECK_HASH(self);
     CXAH_OPTIMIZE_ENTERSUB(lvalue_accessor);
-    if (LIKELY((svp = CXSA_HASH_FETCH_LVALUE((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash)) != NULL)) {
+    if (LIKELY((svp = cxsa_hash_fetch_lvalue_fast(aTHX_ (HV *)SvRV(self), readfrom)) != NULL)) {
       ST(0) = *svp;
       XSRETURN(1);
     }
@@ -92,7 +92,7 @@ accessor(self, ...)
       XSRETURN(1);
     }
     else {
-      if (LIKELY((svp = CXSA_HASH_FETCH((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash)) != NULL)) {
+      if (LIKELY((svp = cxsa_hash_fetch_fast(aTHX_ (HV *)SvRV(self), readfrom)) != NULL)) {
         ST(0) = *svp;
         XSRETURN(1);
       }
@@ -119,7 +119,7 @@ chained_accessor(self, ...)
       XSRETURN(1);
     }
     else {
-      if (LIKELY((svp = CXSA_HASH_FETCH((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash)) != NULL)) {
+      if (LIKELY((svp = cxsa_hash_fetch_fast(aTHX_ (HV *)SvRV(self), readfrom)) != NULL)) {
         ST(0) = *svp;
         XSRETURN(1);
       }
@@ -136,7 +136,7 @@ exists_predicate(self)
   PPCODE:
     CXA_CHECK_HASH(self);
     CXAH_OPTIMIZE_ENTERSUB(exists_predicate);
-    if ( CXSA_HASH_EXISTS((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash) )
+    if (cxsa_hash_exists_fast(aTHX_ (HV *)SvRV(self), readfrom))
       XSRETURN_YES;
     else
       XSRETURN_NO;
@@ -151,7 +151,7 @@ defined_predicate(self)
   PPCODE:
     CXA_CHECK_HASH(self);
     CXAH_OPTIMIZE_ENTERSUB(defined_predicate);
-    if ((svp = CXSA_HASH_FETCH((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash))) {
+    if ((svp = cxsa_hash_fetch_fast(aTHX_ (HV *)SvRV(self), readfrom))) {
       SV *sv = *svp;
       SvGETMAGIC(sv);
       if (SvOK(sv))
@@ -246,7 +246,7 @@ test(self, ...)
       PUSHs(newvalue);
     }
     else {
-      if ((svp = CXSA_HASH_FETCH((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash))) {
+      if ((svp = cxsa_hash_fetch_fast(aTHX_ (HV *)SvRV(self), readfrom))) {
         sp = PL_stack_base + ax - 1;
         PUSHs(*svp);
       }
