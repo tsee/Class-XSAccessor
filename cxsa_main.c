@@ -40,6 +40,21 @@ _new_hashkey(pTHX_ const char* key, const I32 signed_len) {
   return retval;
 }
 
+#ifdef USE_ITHREADS
+STATIC void
+_cxsa_unlock_global(pTHX_ void *arg) {
+  cxsa_global_lock *lock = (cxsa_global_lock *)arg;
+  PERL_UNUSED_CONTEXT;
+  CXSA_RELEASE_GLOBAL_LOCK(*lock);
+}
+#endif
+
+STATIC void
+_cxsa_free_shared(pTHX_ void *ptr) {
+  PERL_UNUSED_CONTEXT;
+  cxa_free(ptr);
+}
+
 autoxs_hashkey *
 get_hashkey(pTHX_ const char* key, const STRLEN keylen, bool is_utf8) {
   autoxs_hashkey * hashkey;
@@ -99,7 +114,14 @@ get_hashkey(pTHX_ const char* key, const STRLEN keylen, bool is_utf8) {
 
   signed_len = is_utf8 ? -((I32)use_len) : (I32)use_len;
 
+  ENTER;
+  if (downgraded != NULL)
+    SAVEDESTRUCTOR_X(_cxsa_free_shared, downgraded);
+
   CXSA_ACQUIRE_GLOBAL_LOCK(CXSAccessor_lock);
+#ifdef USE_ITHREADS
+  SAVEDESTRUCTOR_X(_cxsa_unlock_global, &CXSAccessor_lock);
+#endif
 
   /* init */
   if (CXSAccessor_reverse_hashkeys == NULL)
@@ -112,10 +134,7 @@ get_hashkey(pTHX_ const char* key, const STRLEN keylen, bool is_utf8) {
     CXSA_HashTable_store(aTHX_ CXSAccessor_reverse_hashkeys, use_key, signed_len, hashkey);
   }
 
-  CXSA_RELEASE_GLOBAL_LOCK(CXSAccessor_lock);
-
-  if (downgraded != NULL)
-    cxa_free(downgraded);
+  LEAVE;
 
   return hashkey;
 }

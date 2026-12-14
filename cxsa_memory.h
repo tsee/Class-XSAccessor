@@ -9,12 +9,29 @@
 /* for the STRLEN typedef, for better or for worse */
 #include "perl.h"
 
-/* these macros are really what you should be calling: */
+/* Thread-shared memory allocation macros.
+ * The hashkey registry (CXSAccessor_hashkeys / CXSAccessor_reverse_hashkeys)
+ * is shared across ithreads, so it must not be allocated from per-interpreter
+ * pools (Newx/Renew/Safefree), which panic under -DDEBUGGING
+ * (PERL_TRACK_MEMPOOL) when another thread reallocs or frees a block.
+ */
 
-#define cxa_free(ptr) Safefree(ptr)
-#define cxa_malloc(v,n,t) Newx(v,n,t)
-#define cxa_zmalloc(v,n,t) Newxz(v,n,t)
-#define cxa_realloc(v,n,t) Renew(v,n,t)
+#define cxa_free(ptr) PerlMemShared_free(ptr)
+#define cxa_malloc(v,n,t) STMT_START {                                      \
+    if (((v) = (t *)PerlMemShared_malloc((size_t)(n) * sizeof(t))) == NULL) \
+        croak("Out of memory");                                             \
+} STMT_END
+#define cxa_zmalloc(v,n,t) STMT_START {                                     \
+    if (((v) = (t *)PerlMemShared_calloc((size_t)(n), sizeof(t))) == NULL)  \
+        croak("Out of memory");                                             \
+} STMT_END
+#define cxa_realloc(v,n,t) STMT_START {                                     \
+    t *cxa_realloc_tmp_ =                                                   \
+        (t *)PerlMemShared_realloc((v), (size_t)(n) * sizeof(t));           \
+    if (cxa_realloc_tmp_ == NULL)                                           \
+        croak("Out of memory");                                             \
+    (v) = cxa_realloc_tmp_;                                                 \
+} STMT_END
 #define cxa_memcpy(dest, src, n, t) Copy(src, dest, n, t)
 #define cxa_memzero(ptr, n, t) Zero(ptr, n, t)
 
