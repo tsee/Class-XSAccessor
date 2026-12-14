@@ -314,140 +314,93 @@ STMT_START {                                                                    
 #endif
 
 #ifdef CXA_ENABLE_ENTERSUB_OPTIMIZATION
+
 #ifdef PERL_RC_STACK
+#  define CXSA_RPP_POP_CV()          rpp_popfree_1_NN()
+#  define CXSA_RPP_POP_2()           rpp_popfree_2_NN()
+#  define CXSA_RPP_REPLACE_1_1(sv)   rpp_replace_1_1_NN(sv)
+#  define CXSA_RPP_REPLACE_1_IMM(sv) rpp_replace_1_IMM_NN(sv)
+#  define CXSA_RPP_REPLACE_2_1(sv)   rpp_replace_2_1_NN(sv)
+#else
+#  define CXSA_RPP_POP_CV()          (PL_stack_sp--)
+#  define CXSA_RPP_POP_2()           (PL_stack_sp -= 2)
+#  define CXSA_RPP_REPLACE_1_1(sv)   (*PL_stack_sp = (sv))
+#  define CXSA_RPP_REPLACE_1_IMM(sv) (*PL_stack_sp = (sv))
+#  define CXSA_RPP_REPLACE_2_1(sv)   (*--PL_stack_sp = (sv))
+#endif
 
-#define CXAH_GENERATE_ENTERSUB_TEST(name)                                        \
-OP * cxah_entersub_ ## name(pTHX) {                                              \
-    SV * const sv = *PL_stack_sp;                                                \
-    warn("cxah: entersub: inside optimized entersub");                           \
-                                                                                 \
-    if (sv                                                                       \
-        && (SvTYPE(sv) == SVt_PVCV)                                              \
-        && (CvXSUB((CV *)sv) == CXAH(name))                                      \
-    ) {                                                                          \
-        CV * const cv = (CV *)rpp_pop_1_norc();                                  \
-        rpp_invoke_xs(cv);                                                       \
-        SvREFCNT_dec_NN(cv);                                                     \
-        return NORMAL;                                                           \
-    } else { /* not static: disable optimization */                              \
-        if (!sv) {                                                               \
-            warn("cxah: entersub: disabling optimization: SV is null");          \
-        } else if (SvTYPE(sv) != SVt_PVCV) {                                     \
-            warn("cxah: entersub: disabling optimization: SV is not a CV");      \
-        } else {                                                                 \
-            warn("cxah: entersub: disabling optimization: SV is not " # name);   \
-        }                                                                        \
-        CXA_DISABLE_OPTIMIZATION(PL_op); /* make sure it's not reinstated */     \
-        PL_op->op_ppaddr = CXA_DEFAULT_ENTERSUB;                                 \
-        return CXA_DEFAULT_ENTERSUB(aTHX);                                       \
-    }                                                                            \
+static Perl_ppaddr_t CXA_DEFAULT_ENTERSUB = NULL;
+
+static CXSA_NOINLINE OP *
+cxsa_deoptimize_entersub(pTHX) {
+    CXA_DISABLE_OPTIMIZATION(PL_op); /* make sure it's not reinstated */
+    PL_op->op_ppaddr = CXA_DEFAULT_ENTERSUB;
+    return CXA_DEFAULT_ENTERSUB(aTHX);
 }
 
-#define CXAH_GENERATE_ENTERSUB(name)                                                    \
-OP * cxah_entersub_ ## name(pTHX) {                                                     \
-    SV * const sv = *PL_stack_sp;                                                       \
-                                                                                        \
-    if (sv                                                                              \
-        && (SvTYPE(sv) == SVt_PVCV)                                                     \
-        && (CvXSUB((CV *)sv) == CXAH(name))                                             \
-    ) {                                                                                 \
-        CV * const cv = (CV *)rpp_pop_1_norc();                                         \
-        rpp_invoke_xs(cv);                                                              \
-        SvREFCNT_dec_NN(cv);                                                            \
-        return NORMAL;                                                                  \
-    } else { /* not static: disable optimization */                                     \
-        CXA_DISABLE_OPTIMIZATION(PL_op); /* make sure it's not reinstated */            \
-        PL_op->op_ppaddr = CXA_DEFAULT_ENTERSUB;                                        \
-        return CXA_DEFAULT_ENTERSUB(aTHX);                                              \
-    }                                                                                   \
+static CXSA_NOINLINE OP *
+cxsa_invoke_xsub(pTHX_ CV *cv) {
+#ifdef PERL_RC_STACK
+    (void)rpp_pop_1_norc();
+    rpp_invoke_xs(cv);
+    SvREFCNT_dec_NN(cv);
+#else
+    PL_stack_sp--;
+    (void)CvXSUB(cv)(aTHX_ cv);
+#endif
+    return NORMAL;
 }
 
-#define CXAA_GENERATE_ENTERSUB(name)                                                    \
-OP * cxaa_entersub_ ## name(pTHX) {                                                     \
-    SV * const sv = *PL_stack_sp;                                                       \
-                                                                                        \
-    if (sv                                                                              \
-        && (SvTYPE(sv) == SVt_PVCV)                                                     \
-        && (CvXSUB((CV *)sv) == CXAA(name))                                             \
-    ) {                                                                                 \
-        CV * const cv = (CV *)rpp_pop_1_norc();                                         \
-        rpp_invoke_xs(cv);                                                              \
-        SvREFCNT_dec_NN(cv);                                                            \
-        return NORMAL;                                                                  \
-    } else { /* not static: disable optimization */                                     \
-        CXA_DISABLE_OPTIMIZATION(PL_op); /* make sure it's not reinstated */            \
-        PL_op->op_ppaddr = CXA_DEFAULT_ENTERSUB;                                        \
-        return CXA_DEFAULT_ENTERSUB(aTHX);                                              \
-    }                                                                                   \
+#define CXAH_GENERATE_ENTERSUB_TEST(name)                                      \
+OP * cxah_entersub_ ## name(pTHX) {                                            \
+    SV * const sv = *PL_stack_sp;                                              \
+    warn("cxah: entersub: inside optimized entersub");                         \
+                                                                               \
+    if (sv                                                                     \
+        && (SvTYPE(sv) == SVt_PVCV)                                            \
+        && (CvXSUB((CV *)sv) == CXAH(name))                                    \
+    ) {                                                                        \
+        return cxsa_invoke_xsub(aTHX_ (CV *)sv);                               \
+    } else { /* not static: disable optimization */                            \
+        if (!sv) {                                                             \
+            warn("cxah: entersub: disabling optimization: SV is null");        \
+        } else if (SvTYPE(sv) != SVt_PVCV) {                                   \
+            warn("cxah: entersub: disabling optimization: SV is not a CV");    \
+        } else {                                                               \
+            warn("cxah: entersub: disabling optimization: SV is not " # name); \
+        }                                                                      \
+        return cxsa_deoptimize_entersub(aTHX);                                 \
+    }                                                                          \
 }
 
-#else /* !PERL_RC_STACK */
-
-#define CXAH_GENERATE_ENTERSUB_TEST(name)                                        \
-OP * cxah_entersub_ ## name(pTHX) {                                              \
-    dVAR; dSP; dTOPss;                                                           \
-    warn("cxah: entersub: inside optimized entersub");                           \
-                                                                                 \
-    if (sv                                                                       \
-        && (SvTYPE(sv) == SVt_PVCV)                                              \
-        && (CvXSUB((CV *)sv) == CXAH(name))                                      \
-    ) {                                                                          \
-        (void)POPs;                                                              \
-        PUTBACK;                                                                 \
-        (void)CXAH(name)(aTHX_ (CV *)sv);                                        \
-        return NORMAL;                                                           \
-    } else { /* not static: disable optimization */                              \
-        if (!sv) {                                                               \
-            warn("cxah: entersub: disabling optimization: SV is null");          \
-        } else if (SvTYPE(sv) != SVt_PVCV) {                                     \
-            warn("cxah: entersub: disabling optimization: SV is not a CV");      \
-        } else {                                                                 \
-            warn("cxah: entersub: disabling optimization: SV is not " # name);   \
-        }                                                                        \
-        CXA_DISABLE_OPTIMIZATION(PL_op); /* make sure it's not reinstated */     \
-        PL_op->op_ppaddr = CXA_DEFAULT_ENTERSUB;                                 \
-        return CXA_DEFAULT_ENTERSUB(aTHX);                                       \
-    }                                                                            \
+#define CXAH_GENERATE_ENTERSUB(name)                                           \
+static OP * cxah_entersub_ ## name(pTHX) {                                     \
+    SV * const sv = *PL_stack_sp;                                              \
+                                                                               \
+    if (LIKELY(sv                                                              \
+        && (SvTYPE(sv) == SVt_PVCV)                                            \
+        && (CvXSUB((CV *)sv) == CXAH(name)))                                   \
+    ) {                                                                        \
+        return cxsa_invoke_xsub(aTHX_ (CV *)sv);                               \
+    } else {                                                                   \
+        return cxsa_deoptimize_entersub(aTHX);                                 \
+    }                                                                          \
 }
 
-#define CXAH_GENERATE_ENTERSUB(name)                                                    \
-OP * cxah_entersub_ ## name(pTHX) {                                                     \
-    dVAR; dSP; dTOPss;                                                                  \
-                                                                                        \
-    if (sv                                                                              \
-        && (SvTYPE(sv) == SVt_PVCV)                                                     \
-        && (CvXSUB((CV *)sv) == CXAH(name))                                             \
-    ) {                                                                                 \
-        (void)POPs;                                                                     \
-        PUTBACK;                                                                        \
-        (void)CXAH(name)(aTHX_ (CV *)sv);                                               \
-        return NORMAL;                                                                  \
-    } else { /* not static: disable optimization */                                     \
-        CXA_DISABLE_OPTIMIZATION(PL_op); /* make sure it's not reinstated */            \
-        PL_op->op_ppaddr = CXA_DEFAULT_ENTERSUB;                                        \
-        return CXA_DEFAULT_ENTERSUB(aTHX);                                              \
-    }                                                                                   \
+#define CXAA_GENERATE_ENTERSUB(name)                                           \
+static OP * cxaa_entersub_ ## name(pTHX) {                                     \
+    SV * const sv = *PL_stack_sp;                                              \
+                                                                               \
+    if (LIKELY(sv                                                              \
+        && (SvTYPE(sv) == SVt_PVCV)                                            \
+        && (CvXSUB((CV *)sv) == CXAA(name)))                                   \
+    ) {                                                                        \
+        return cxsa_invoke_xsub(aTHX_ (CV *)sv);                               \
+    } else {                                                                   \
+        return cxsa_deoptimize_entersub(aTHX);                                 \
+    }                                                                          \
 }
 
-#define CXAA_GENERATE_ENTERSUB(name)                                                    \
-OP * cxaa_entersub_ ## name(pTHX) {                                                     \
-    dVAR; dSP; dTOPss;                                                                  \
-                                                                                        \
-    if (sv                                                                              \
-        && (SvTYPE(sv) == SVt_PVCV)                                                     \
-        && (CvXSUB((CV *)sv) == CXAA(name))                                             \
-    ) {                                                                                 \
-        (void)POPs;                                                                     \
-        PUTBACK;                                                                        \
-        (void)CXAA(name)(aTHX_ (CV *)sv);                                               \
-        return NORMAL;                                                                  \
-    } else { /* not static: disable optimization */                                     \
-        CXA_DISABLE_OPTIMIZATION(PL_op); /* make sure it's not reinstated */            \
-        PL_op->op_ppaddr = CXA_DEFAULT_ENTERSUB;                                        \
-        return CXA_DEFAULT_ENTERSUB(aTHX);                                              \
-    }                                                                                   \
-}
-#endif /* PERL_RC_STACK */
 #endif /* CXA_ENABLE_ENTERSUB_OPTIMIZATION */
 
 /* Install a new XSUB under 'name' and automatically set the file name */
@@ -511,7 +464,6 @@ STMT_START {                                                                    
 } STMT_END
 
 #ifdef CXA_ENABLE_ENTERSUB_OPTIMIZATION
-static Perl_ppaddr_t CXA_DEFAULT_ENTERSUB = NULL;
 
 /* predeclare the XSUBs so we can refer to them in the optimized entersubs */
 
@@ -519,24 +471,575 @@ static Perl_ppaddr_t CXA_DEFAULT_ENTERSUB = NULL;
 #define CXA_Setup_Xsub_Array(x) XS(CXAA(x)); CXAA_GENERATE_ENTERSUB(x);
 #define CXA_Setup_Xsub_All(x)   CXA_Setup_Xsub_Hash(x); CXA_Setup_Xsub_Array(x);
 
-CXA_Setup_Xsub_All(accessor);
-CXA_Setup_Xsub_All(chained_accessor);
-CXA_Setup_Xsub_All(chained_setter);
 CXA_Setup_Xsub_All(constructor);
-CXA_Setup_Xsub_All(getter);
-CXA_Setup_Xsub_All(lvalue_accessor);
-CXA_Setup_Xsub_All(setter);
-CXA_Setup_Xsub_Array(predicate);
 CXA_Setup_Xsub_Hash(array_accessor); /* for the Class::Accessor compatibility layer only! */
 CXA_Setup_Xsub_Hash(array_setter); /* for the Class::Accessor compatibility layer only! */
-CXA_Setup_Xsub_Hash(constant_false);
-CXA_Setup_Xsub_Hash(constant_true);
-CXA_Setup_Xsub_Hash(defined_predicate);
-CXA_Setup_Xsub_Hash(exists_predicate);
 
 /* special case for test function */
 XS(CXAH(test));
 CXAH_GENERATE_ENTERSUB_TEST(test);
+
+/* Predeclare hot XSUBs whose fast paths are inlined into entersub ops */
+XS(CXAH(getter));
+XS(CXAH(lvalue_accessor));
+XS(CXAH(setter));
+XS(CXAH(chained_setter));
+XS(CXAH(accessor));
+XS(CXAH(chained_accessor));
+XS(CXAH(exists_predicate));
+XS(CXAH(defined_predicate));
+XS(CXAH(constant_true));
+XS(CXAH(constant_false));
+
+XS(CXAA(getter));
+XS(CXAA(lvalue_accessor));
+XS(CXAA(setter));
+XS(CXAA(chained_setter));
+XS(CXAA(accessor));
+XS(CXAA(chained_accessor));
+XS(CXAA(predicate));
+
+static OP *
+cxah_entersub_getter(pTHX) {
+    SV * const sv = *PL_stack_sp;
+
+    if (LIKELY(sv && SvTYPE(sv) == SVt_PVCV && CvXSUB((CV *)sv) == CXAH(getter))) {
+        CV * const cv = (CV *)sv;
+        const SSize_t items = (PL_stack_sp - 1) - (PL_stack_base + TOPMARK);
+        const autoxs_hashkey *readfrom;
+        SV *self;
+        SV **svp;
+
+        if (UNLIKELY(items != 1))
+            return cxsa_invoke_xsub(aTHX_ cv);
+
+        readfrom = (const autoxs_hashkey *)CvXSUBANY(cv).any_ptr;
+        (void)POPMARK;
+        CXSA_RPP_POP_CV();
+        self = *PL_stack_sp;
+        CXA_CHECK_HASH(self);
+        svp = CXSA_HASH_FETCH((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash);
+        if (LIKELY(svp != NULL))
+            CXSA_RPP_REPLACE_1_1(*svp);
+        else
+            CXSA_RPP_REPLACE_1_IMM(&PL_sv_undef);
+        return NORMAL;
+    }
+    return cxsa_deoptimize_entersub(aTHX);
+}
+
+static OP *
+cxah_entersub_lvalue_accessor(pTHX) {
+    SV * const sv = *PL_stack_sp;
+
+    if (LIKELY(sv && SvTYPE(sv) == SVt_PVCV && CvXSUB((CV *)sv) == CXAH(lvalue_accessor))) {
+        CV * const cv = (CV *)sv;
+        const SSize_t items = (PL_stack_sp - 1) - (PL_stack_base + TOPMARK);
+        const autoxs_hashkey *readfrom;
+        SV *self;
+        SV **svp;
+
+        if (UNLIKELY(items != 1))
+            return cxsa_invoke_xsub(aTHX_ cv);
+
+        readfrom = (const autoxs_hashkey *)CvXSUBANY(cv).any_ptr;
+        (void)POPMARK;
+        CXSA_RPP_POP_CV();
+        self = *PL_stack_sp;
+        CXA_CHECK_HASH(self);
+        svp = CXSA_HASH_FETCH_LVALUE((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash);
+        if (LIKELY(svp != NULL))
+            CXSA_RPP_REPLACE_1_1(*svp);
+        else
+            CXSA_RPP_REPLACE_1_IMM(&PL_sv_undef);
+        return NORMAL;
+    }
+    return cxsa_deoptimize_entersub(aTHX);
+}
+
+static OP *
+cxah_entersub_setter(pTHX) {
+    SV * const sv = *PL_stack_sp;
+
+    if (LIKELY(sv && SvTYPE(sv) == SVt_PVCV && CvXSUB((CV *)sv) == CXAH(setter))) {
+        CV * const cv = (CV *)sv;
+        const SSize_t items = (PL_stack_sp - 1) - (PL_stack_base + TOPMARK);
+        const autoxs_hashkey *readfrom;
+        SV *newvalue;
+        SV *self;
+
+        if (UNLIKELY(items != 2))
+            return cxsa_invoke_xsub(aTHX_ cv);
+
+        readfrom = (const autoxs_hashkey *)CvXSUBANY(cv).any_ptr;
+        (void)POPMARK;
+        CXSA_RPP_POP_CV();
+        newvalue = *PL_stack_sp;
+        self = PL_stack_sp[-1];
+        CXA_CHECK_HASH(self);
+        CXSA_HASH_STORE((HV *)SvRV(self), readfrom, newvalue);
+        if (GIMME_V == G_VOID)
+            CXSA_RPP_POP_2();
+        else
+            CXSA_RPP_REPLACE_2_1(newvalue);
+        return NORMAL;
+    }
+    return cxsa_deoptimize_entersub(aTHX);
+}
+
+static OP *
+cxah_entersub_chained_setter(pTHX) {
+    SV * const sv = *PL_stack_sp;
+
+    if (LIKELY(sv && SvTYPE(sv) == SVt_PVCV && CvXSUB((CV *)sv) == CXAH(chained_setter))) {
+        CV * const cv = (CV *)sv;
+        const SSize_t items = (PL_stack_sp - 1) - (PL_stack_base + TOPMARK);
+        const autoxs_hashkey *readfrom;
+        SV *newvalue;
+        SV *self;
+
+        if (UNLIKELY(items != 2))
+            return cxsa_invoke_xsub(aTHX_ cv);
+
+        readfrom = (const autoxs_hashkey *)CvXSUBANY(cv).any_ptr;
+        (void)POPMARK;
+        CXSA_RPP_POP_CV();
+        newvalue = *PL_stack_sp;
+        self = PL_stack_sp[-1];
+        CXA_CHECK_HASH(self);
+        CXSA_HASH_STORE((HV *)SvRV(self), readfrom, newvalue);
+        if (GIMME_V == G_VOID)
+            CXSA_RPP_POP_2();
+        else
+            CXSA_RPP_REPLACE_2_1(self);
+        return NORMAL;
+    }
+    return cxsa_deoptimize_entersub(aTHX);
+}
+
+static OP *
+cxah_entersub_accessor(pTHX) {
+    SV * const sv = *PL_stack_sp;
+
+    if (LIKELY(sv && SvTYPE(sv) == SVt_PVCV && CvXSUB((CV *)sv) == CXAH(accessor))) {
+        CV * const cv = (CV *)sv;
+        const SSize_t items = (PL_stack_sp - 1) - (PL_stack_base + TOPMARK);
+        const autoxs_hashkey *readfrom = (const autoxs_hashkey *)CvXSUBANY(cv).any_ptr;
+
+        if (LIKELY(items == 1)) {
+            SV *self;
+            SV **svp;
+            (void)POPMARK;
+            CXSA_RPP_POP_CV();
+            self = *PL_stack_sp;
+            CXA_CHECK_HASH(self);
+            svp = CXSA_HASH_FETCH((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash);
+            if (LIKELY(svp != NULL))
+                CXSA_RPP_REPLACE_1_1(*svp);
+            else
+                CXSA_RPP_REPLACE_1_IMM(&PL_sv_undef);
+            return NORMAL;
+        }
+        else if (LIKELY(items == 2)) {
+            SV *newvalue;
+            SV *self;
+            (void)POPMARK;
+            CXSA_RPP_POP_CV();
+            newvalue = *PL_stack_sp;
+            self = PL_stack_sp[-1];
+            CXA_CHECK_HASH(self);
+            CXSA_HASH_STORE((HV *)SvRV(self), readfrom, newvalue);
+            if (GIMME_V == G_VOID)
+                CXSA_RPP_POP_2();
+            else
+                CXSA_RPP_REPLACE_2_1(newvalue);
+            return NORMAL;
+        }
+        return cxsa_invoke_xsub(aTHX_ cv);
+    }
+    return cxsa_deoptimize_entersub(aTHX);
+}
+
+static OP *
+cxah_entersub_chained_accessor(pTHX) {
+    SV * const sv = *PL_stack_sp;
+
+    if (LIKELY(sv && SvTYPE(sv) == SVt_PVCV && CvXSUB((CV *)sv) == CXAH(chained_accessor))) {
+        CV * const cv = (CV *)sv;
+        const SSize_t items = (PL_stack_sp - 1) - (PL_stack_base + TOPMARK);
+        const autoxs_hashkey *readfrom = (const autoxs_hashkey *)CvXSUBANY(cv).any_ptr;
+
+        if (LIKELY(items == 1)) {
+            SV *self;
+            SV **svp;
+            (void)POPMARK;
+            CXSA_RPP_POP_CV();
+            self = *PL_stack_sp;
+            CXA_CHECK_HASH(self);
+            svp = CXSA_HASH_FETCH((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash);
+            if (LIKELY(svp != NULL))
+                CXSA_RPP_REPLACE_1_1(*svp);
+            else
+                CXSA_RPP_REPLACE_1_IMM(&PL_sv_undef);
+            return NORMAL;
+        }
+        else if (LIKELY(items == 2)) {
+            SV *newvalue;
+            SV *self;
+            (void)POPMARK;
+            CXSA_RPP_POP_CV();
+            newvalue = *PL_stack_sp;
+            self = PL_stack_sp[-1];
+            CXA_CHECK_HASH(self);
+            CXSA_HASH_STORE((HV *)SvRV(self), readfrom, newvalue);
+            if (GIMME_V == G_VOID)
+                CXSA_RPP_POP_2();
+            else
+                CXSA_RPP_REPLACE_2_1(self);
+            return NORMAL;
+        }
+        return cxsa_invoke_xsub(aTHX_ cv);
+    }
+    return cxsa_deoptimize_entersub(aTHX);
+}
+
+static OP *
+cxah_entersub_exists_predicate(pTHX) {
+    SV * const sv = *PL_stack_sp;
+
+    if (LIKELY(sv && SvTYPE(sv) == SVt_PVCV && CvXSUB((CV *)sv) == CXAH(exists_predicate))) {
+        CV * const cv = (CV *)sv;
+        const SSize_t items = (PL_stack_sp - 1) - (PL_stack_base + TOPMARK);
+        const autoxs_hashkey *readfrom;
+        SV *self;
+
+        if (UNLIKELY(items != 1))
+            return cxsa_invoke_xsub(aTHX_ cv);
+
+        readfrom = (const autoxs_hashkey *)CvXSUBANY(cv).any_ptr;
+        (void)POPMARK;
+        CXSA_RPP_POP_CV();
+        self = *PL_stack_sp;
+        CXA_CHECK_HASH(self);
+        CXSA_RPP_REPLACE_1_IMM(
+            CXSA_HASH_EXISTS((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash)
+                ? &PL_sv_yes
+                : &PL_sv_no
+        );
+        return NORMAL;
+    }
+    return cxsa_deoptimize_entersub(aTHX);
+}
+
+static OP *
+cxah_entersub_defined_predicate(pTHX) {
+    SV * const sv = *PL_stack_sp;
+
+    if (LIKELY(sv && SvTYPE(sv) == SVt_PVCV && CvXSUB((CV *)sv) == CXAH(defined_predicate))) {
+        CV * const cv = (CV *)sv;
+        const SSize_t items = (PL_stack_sp - 1) - (PL_stack_base + TOPMARK);
+        const autoxs_hashkey *readfrom;
+        SV *self;
+        SV **svp;
+
+        if (UNLIKELY(items != 1))
+            return cxsa_invoke_xsub(aTHX_ cv);
+
+        readfrom = (const autoxs_hashkey *)CvXSUBANY(cv).any_ptr;
+        (void)POPMARK;
+        CXSA_RPP_POP_CV();
+        self = *PL_stack_sp;
+        CXA_CHECK_HASH(self);
+        svp = CXSA_HASH_FETCH((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash);
+        if (svp != NULL) {
+            SV * const val = *svp;
+            SvGETMAGIC(val);
+            if (SvOK(val)) {
+                CXSA_RPP_REPLACE_1_IMM(&PL_sv_yes);
+                return NORMAL;
+            }
+        }
+        CXSA_RPP_REPLACE_1_IMM(&PL_sv_no);
+        return NORMAL;
+    }
+    return cxsa_deoptimize_entersub(aTHX);
+}
+
+static OP *
+cxah_entersub_constant_true(pTHX) {
+    SV * const sv = *PL_stack_sp;
+
+    if (LIKELY(sv && SvTYPE(sv) == SVt_PVCV && CvXSUB((CV *)sv) == CXAH(constant_true))) {
+        CV * const cv = (CV *)sv;
+        const SSize_t items = (PL_stack_sp - 1) - (PL_stack_base + TOPMARK);
+
+        if (UNLIKELY(items != 1))
+            return cxsa_invoke_xsub(aTHX_ cv);
+
+        (void)POPMARK;
+        CXSA_RPP_POP_CV();
+        CXSA_RPP_REPLACE_1_IMM(&PL_sv_yes);
+        return NORMAL;
+    }
+    return cxsa_deoptimize_entersub(aTHX);
+}
+
+static OP *
+cxah_entersub_constant_false(pTHX) {
+    SV * const sv = *PL_stack_sp;
+
+    if (LIKELY(sv && SvTYPE(sv) == SVt_PVCV && CvXSUB((CV *)sv) == CXAH(constant_false))) {
+        CV * const cv = (CV *)sv;
+        const SSize_t items = (PL_stack_sp - 1) - (PL_stack_base + TOPMARK);
+
+        if (UNLIKELY(items != 1))
+            return cxsa_invoke_xsub(aTHX_ cv);
+
+        (void)POPMARK;
+        CXSA_RPP_POP_CV();
+        CXSA_RPP_REPLACE_1_IMM(&PL_sv_no);
+        return NORMAL;
+    }
+    return cxsa_deoptimize_entersub(aTHX);
+}
+
+static OP *
+cxaa_entersub_getter(pTHX) {
+    SV * const sv = *PL_stack_sp;
+
+    if (LIKELY(sv && SvTYPE(sv) == SVt_PVCV && CvXSUB((CV *)sv) == CXAA(getter))) {
+        CV * const cv = (CV *)sv;
+        const SSize_t items = (PL_stack_sp - 1) - (PL_stack_base + TOPMARK);
+        I32 index;
+        SV *self;
+        SV **svp;
+
+        if (UNLIKELY(items != 1))
+            return cxsa_invoke_xsub(aTHX_ cv);
+
+        index = CvXSUBANY(cv).any_i32;
+        (void)POPMARK;
+        CXSA_RPP_POP_CV();
+        self = *PL_stack_sp;
+        CXA_CHECK_ARRAY(self);
+        svp = av_fetch((AV *)SvRV(self), index, 0);
+        if (LIKELY(svp != NULL))
+            CXSA_RPP_REPLACE_1_1(*svp);
+        else
+            CXSA_RPP_REPLACE_1_IMM(&PL_sv_undef);
+        return NORMAL;
+    }
+    return cxsa_deoptimize_entersub(aTHX);
+}
+
+static OP *
+cxaa_entersub_lvalue_accessor(pTHX) {
+    SV * const sv = *PL_stack_sp;
+
+    if (LIKELY(sv && SvTYPE(sv) == SVt_PVCV && CvXSUB((CV *)sv) == CXAA(lvalue_accessor))) {
+        CV * const cv = (CV *)sv;
+        const SSize_t items = (PL_stack_sp - 1) - (PL_stack_base + TOPMARK);
+        I32 index;
+        SV *self;
+        SV **svp;
+
+        if (UNLIKELY(items != 1))
+            return cxsa_invoke_xsub(aTHX_ cv);
+
+        index = CvXSUBANY(cv).any_i32;
+        (void)POPMARK;
+        CXSA_RPP_POP_CV();
+        self = *PL_stack_sp;
+        CXA_CHECK_ARRAY(self);
+        svp = av_fetch((AV *)SvRV(self), index, 1);
+        if (LIKELY(svp != NULL))
+            CXSA_RPP_REPLACE_1_1(*svp);
+        else
+            CXSA_RPP_REPLACE_1_IMM(&PL_sv_undef);
+        return NORMAL;
+    }
+    return cxsa_deoptimize_entersub(aTHX);
+}
+
+static OP *
+cxaa_entersub_setter(pTHX) {
+    SV * const sv = *PL_stack_sp;
+
+    if (LIKELY(sv && SvTYPE(sv) == SVt_PVCV && CvXSUB((CV *)sv) == CXAA(setter))) {
+        CV * const cv = (CV *)sv;
+        const SSize_t items = (PL_stack_sp - 1) - (PL_stack_base + TOPMARK);
+        I32 index;
+        SV *newvalue;
+        SV *self;
+
+        if (UNLIKELY(items != 2))
+            return cxsa_invoke_xsub(aTHX_ cv);
+
+        index = CvXSUBANY(cv).any_i32;
+        (void)POPMARK;
+        CXSA_RPP_POP_CV();
+        newvalue = *PL_stack_sp;
+        self = PL_stack_sp[-1];
+        CXA_CHECK_ARRAY(self);
+        CXSA_ARRAY_STORE((AV *)SvRV(self), index, newvalue);
+        if (GIMME_V == G_VOID)
+            CXSA_RPP_POP_2();
+        else
+            CXSA_RPP_REPLACE_2_1(newvalue);
+        return NORMAL;
+    }
+    return cxsa_deoptimize_entersub(aTHX);
+}
+
+static OP *
+cxaa_entersub_chained_setter(pTHX) {
+    SV * const sv = *PL_stack_sp;
+
+    if (LIKELY(sv && SvTYPE(sv) == SVt_PVCV && CvXSUB((CV *)sv) == CXAA(chained_setter))) {
+        CV * const cv = (CV *)sv;
+        const SSize_t items = (PL_stack_sp - 1) - (PL_stack_base + TOPMARK);
+        I32 index;
+        SV *newvalue;
+        SV *self;
+
+        if (UNLIKELY(items != 2))
+            return cxsa_invoke_xsub(aTHX_ cv);
+
+        index = CvXSUBANY(cv).any_i32;
+        (void)POPMARK;
+        CXSA_RPP_POP_CV();
+        newvalue = *PL_stack_sp;
+        self = PL_stack_sp[-1];
+        CXA_CHECK_ARRAY(self);
+        CXSA_ARRAY_STORE((AV *)SvRV(self), index, newvalue);
+        if (GIMME_V == G_VOID)
+            CXSA_RPP_POP_2();
+        else
+            CXSA_RPP_REPLACE_2_1(self);
+        return NORMAL;
+    }
+    return cxsa_deoptimize_entersub(aTHX);
+}
+
+static OP *
+cxaa_entersub_accessor(pTHX) {
+    SV * const sv = *PL_stack_sp;
+
+    if (LIKELY(sv && SvTYPE(sv) == SVt_PVCV && CvXSUB((CV *)sv) == CXAA(accessor))) {
+        CV * const cv = (CV *)sv;
+        const SSize_t items = (PL_stack_sp - 1) - (PL_stack_base + TOPMARK);
+        const I32 index = CvXSUBANY(cv).any_i32;
+
+        if (LIKELY(items == 1)) {
+            SV *self;
+            SV **svp;
+            (void)POPMARK;
+            CXSA_RPP_POP_CV();
+            self = *PL_stack_sp;
+            CXA_CHECK_ARRAY(self);
+            svp = av_fetch((AV *)SvRV(self), index, 0);
+            if (LIKELY(svp != NULL))
+                CXSA_RPP_REPLACE_1_1(*svp);
+            else
+                CXSA_RPP_REPLACE_1_IMM(&PL_sv_undef);
+            return NORMAL;
+        }
+        else if (LIKELY(items == 2)) {
+            SV *newvalue;
+            SV *self;
+            (void)POPMARK;
+            CXSA_RPP_POP_CV();
+            newvalue = *PL_stack_sp;
+            self = PL_stack_sp[-1];
+            CXA_CHECK_ARRAY(self);
+            CXSA_ARRAY_STORE((AV *)SvRV(self), index, newvalue);
+            if (GIMME_V == G_VOID)
+                CXSA_RPP_POP_2();
+            else
+                CXSA_RPP_REPLACE_2_1(newvalue);
+            return NORMAL;
+        }
+        return cxsa_invoke_xsub(aTHX_ cv);
+    }
+    return cxsa_deoptimize_entersub(aTHX);
+}
+
+static OP *
+cxaa_entersub_chained_accessor(pTHX) {
+    SV * const sv = *PL_stack_sp;
+
+    if (LIKELY(sv && SvTYPE(sv) == SVt_PVCV && CvXSUB((CV *)sv) == CXAA(chained_accessor))) {
+        CV * const cv = (CV *)sv;
+        const SSize_t items = (PL_stack_sp - 1) - (PL_stack_base + TOPMARK);
+        const I32 index = CvXSUBANY(cv).any_i32;
+
+        if (LIKELY(items == 1)) {
+            SV *self;
+            SV **svp;
+            (void)POPMARK;
+            CXSA_RPP_POP_CV();
+            self = *PL_stack_sp;
+            CXA_CHECK_ARRAY(self);
+            svp = av_fetch((AV *)SvRV(self), index, 0);
+            if (LIKELY(svp != NULL))
+                CXSA_RPP_REPLACE_1_1(*svp);
+            else
+                CXSA_RPP_REPLACE_1_IMM(&PL_sv_undef);
+            return NORMAL;
+        }
+        else if (LIKELY(items == 2)) {
+            SV *newvalue;
+            SV *self;
+            (void)POPMARK;
+            CXSA_RPP_POP_CV();
+            newvalue = *PL_stack_sp;
+            self = PL_stack_sp[-1];
+            CXA_CHECK_ARRAY(self);
+            CXSA_ARRAY_STORE((AV *)SvRV(self), index, newvalue);
+            if (GIMME_V == G_VOID)
+                CXSA_RPP_POP_2();
+            else
+                CXSA_RPP_REPLACE_2_1(self);
+            return NORMAL;
+        }
+        return cxsa_invoke_xsub(aTHX_ cv);
+    }
+    return cxsa_deoptimize_entersub(aTHX);
+}
+
+static OP *
+cxaa_entersub_predicate(pTHX) {
+    SV * const sv = *PL_stack_sp;
+
+    if (LIKELY(sv && SvTYPE(sv) == SVt_PVCV && CvXSUB((CV *)sv) == CXAA(predicate))) {
+        CV * const cv = (CV *)sv;
+        const SSize_t items = (PL_stack_sp - 1) - (PL_stack_base + TOPMARK);
+        I32 index;
+        SV *self;
+        SV **svp;
+
+        if (UNLIKELY(items != 1))
+            return cxsa_invoke_xsub(aTHX_ cv);
+
+        index = CvXSUBANY(cv).any_i32;
+        (void)POPMARK;
+        CXSA_RPP_POP_CV();
+        self = *PL_stack_sp;
+        CXA_CHECK_ARRAY(self);
+        svp = av_fetch((AV *)SvRV(self), index, 0);
+        if (svp != NULL) {
+            SV * const val = *svp;
+            SvGETMAGIC(val);
+            if (SvOK(val)) {
+                CXSA_RPP_REPLACE_1_IMM(&PL_sv_yes);
+                return NORMAL;
+            }
+        }
+        CXSA_RPP_REPLACE_1_IMM(&PL_sv_no);
+        return NORMAL;
+    }
+    return cxsa_deoptimize_entersub(aTHX);
+}
 
 #endif /* CXA_ENABLE_ENTERSUB_OPTIMIZATION */
 
