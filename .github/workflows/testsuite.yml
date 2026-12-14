@@ -7,128 +7,215 @@ on:
     tags-ignore:
       - "*"
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PERL_USE_UNSAFE_INC: 0
 
 jobs:
-  ubuntu:
-    env:
-      PERL_USE_UNSAFE_INC: 0
-      AUTHOR_TESTING: 1
-      AUTOMATED_TESTING: 1
-      RELEASE_TESTING: 1
-
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v2
-      - name: perl -V
-        run: perl -V
-      - name: Install Dependencies
-        uses: perl-actions/install-with-cpm@v1
-        with:
-          cpanfile: "cpanfile"
-      - name: Makefile.PL
-        run: perl -I$(pwd) Makefile.PL
-      - name: make test
-        run: make test
-
   linux:
-    name: "linux ${{ matrix.perl-version }}"
-    needs: [ubuntu]
-    runs-on: ubuntu-latest
-
-    env:
-      PERL_USE_UNSAFE_INC: 0
-      AUTHOR_TESTING: 1
-      AUTOMATED_TESTING: 1
-      RELEASE_TESTING: 1
-      PERL_CARTON_PATH: $GITHUB_WORKSPACE/local
-
+    name: "linux ${{ matrix.os }} perl-${{ matrix.perl-version }} (threads=${{ matrix.multi-thread }})"
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
+        os: [ubuntu-24.04]
         perl-version:
-          - "latest"
           - "5.44"
           - "5.42"
           - "5.40"
           - "5.38"
           - "5.36"
-          - "5.34"
           - "5.32"
-          - "5.30"
-          - "5.28"
           - "5.26"
-          - "5.24"
-          - "5.22"
           - "5.20"
-          - "5.18"
-          - "5.16"
           - "5.14"
-          - "5.12"
           - "5.10"
           - "5.8"
-
-    container:
-      image: perl:${{ matrix.perl-version }}
-
-    steps:
-      - uses: actions/checkout@v2
-      - name: perl -V
-        run: perl -V
-      - name: Install Dependencies
-        uses: perl-actions/install-with-cpm@v1
-        with:
-          sudo: false
-          cpanfile: "cpanfile"
-      - run: perl Makefile.PL
-      - run: make
-      - run: make test
-
-  macOS:
-    needs: [ubuntu]
-    runs-on: macOS-latest
-
-    env:
-      PERL_USE_UNSAFE_INC: 0
-      AUTHOR_TESTING: 1
-      AUTOMATED_TESTING: 1
-      RELEASE_TESTING: 1
-      PERL_CARTON_PATH: $GITHUB_WORKSPACE/local
+        multi-thread: [true]
+        include:
+          - os: ubuntu-24.04
+            perl-version: "5.44"
+            multi-thread: false
+          - os: ubuntu-24.04
+            perl-version: "5.40"
+            multi-thread: false
+          - os: ubuntu-24.04
+            perl-version: "5.26"
+            multi-thread: false
+          - os: ubuntu-24.04
+            perl-version: "5.14"
+            multi-thread: false
+          - os: ubuntu-24.04
+            perl-version: "5.8"
+            multi-thread: false
+          - os: ubuntu-24.04-arm
+            perl-version: "5.44"
+            multi-thread: true
 
     steps:
-      - uses: actions/checkout@v2
-      - name: Set up Perl
-        run: brew install perl
+      - uses: actions/checkout@v4
+      - uses: shogo82148/actions-setup-perl@v1
+        with:
+          perl-version: ${{ matrix.perl-version }}
+          multi-thread: ${{ matrix.multi-thread }}
       - name: perl -V
         run: perl -V
-      - name: Install Dependencies
-        uses: perl-actions/install-with-cpm@v1
+      - name: Configure
+        run: perl Makefile.PL
+      - name: Build
+        run: make
+      - name: Test
+        run: make test
+
+  macos:
+    name: "macos perl-${{ matrix.perl-version }} (threads=${{ matrix.multi-thread }})"
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - perl-version: "5.44"
+            multi-thread: true
+          - perl-version: "5.44"
+            multi-thread: false
+          - perl-version: "5.38"
+            multi-thread: true
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shogo82148/actions-setup-perl@v1
         with:
-          sudo: false
-          cpanfile: "cpanfile"
-      - run: perl Makefile.PL
-      - run: make
-      - run: make test
+          perl-version: ${{ matrix.perl-version }}
+          multi-thread: ${{ matrix.multi-thread }}
+      - name: perl -V
+        run: perl -V
+      - name: Configure
+        run: perl Makefile.PL
+      - name: Build
+        run: make
+      - name: Test
+        run: make test
 
   windows:
-    needs: [ubuntu]
+    name: "windows strawberry-${{ matrix.perl-version }}"
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        perl-version: ["5.42", "5.38"]
 
     steps:
-      - uses: actions/checkout@v2
-      - name: Set up Perl
-        run: |
-          choco install strawberryperl
-          echo "##[add-path]C:\strawberry\c\bin;C:\strawberry\perl\site\bin;C:\strawberry\perl\bin"
+      - uses: actions/checkout@v4
+      - uses: shogo82148/actions-setup-perl@v1
+        with:
+          perl-version: ${{ matrix.perl-version }}
+          distribution: strawberry
       - name: perl -V
         run: perl -V
-      - name: Install Dependencies
-        uses: perl-actions/install-with-cpm@v1
-        with:
-          sudo: false
-          cpanfile: "cpanfile"
-      - name: perl Makefile.PL
+      - name: Configure
         run: perl Makefile.PL
-      - name: make
+      - name: Build
+        run: perl -MConfig -e "exec \$Config{make}, @ARGV"
+      - name: Test
+        run: perl -MConfig -e "exec \$Config{make}, @ARGV" -- test
+
+  strict-warnings:
+    name: "strict-warnings (${{ matrix.cc }})"
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        cc: [gcc, clang]
+
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install clang
+        if: matrix.cc == 'clang'
+        run: sudo apt-get update && sudo apt-get install -y clang
+      - uses: shogo82148/actions-setup-perl@v1
+        with:
+          perl-version: "5.44"
+          multi-thread: true
+      - name: Configure
+        run: perl Makefile.PL
+      - name: Build with strict warnings
+        run: >
+          make
+          CC=${{ matrix.cc }}
+          LD=${{ matrix.cc }}
+          OPTIMIZE="-O3 -Wall -Wextra -Werror=implicit-function-declaration -Werror=incompatible-pointer-types -Wstrict-aliasing=2"
+      - name: Test
+        run: make test
+      - name: Check MANIFEST (distcheck)
+        if: matrix.cc == 'gcc'
+        run: make distcheck
+      - name: Check Devel::PPPort compatibility
+        if: matrix.cc == 'gcc'
+        run: >
+          perl ppport.h --compat-version=5.008
+          XSAccessor.xs XS/Hash.xs XS/Array.xs XS/HashCACompat.xs
+          cxsa_main.c cxsa_hash_table.c cxsa_locking.c
+
+  sanitizers:
+    name: "linux ASan + UBSan"
+    runs-on: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@v4
+      - name: perl -V
+        run: perl -V
+      - name: Configure with ASan + UBSan
+        run: >
+          perl Makefile.PL
+          OPTIMIZE="-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer"
+      - name: Build
         run: make
-      - name: Run Tests
+      - name: Test under ASan + UBSan
+        env:
+          ASAN_OPTIONS: "detect_leaks=0:halt_on_error=1"
+          UBSAN_OPTIONS: "print_stacktrace=1:halt_on_error=1"
+        run: |
+          LD_PRELOAD="$(gcc -print-file-name=libasan.so):$(gcc -print-file-name=libubsan.so)" \
+          make test
+
+  perl-rc-stack:
+    name: "linux Perl 5.42 -DPERL_RC_STACK"
+    runs-on: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache Perl 5.42.0 (-DDEBUGGING -DPERL_RC_STACK)
+        id: cache-perl-rc
+        uses: actions/cache@v4
+        with:
+          path: ~/perl-rc-stack
+          key: perl-rc-stack-5.42.0-ubuntu-24.04-v1
+      - name: Build Perl 5.42.0 with -DPERL_RC_STACK
+        if: steps.cache-perl-rc.outputs.cache-hit != 'true'
+        run: |
+          curl -sSL https://www.cpan.org/src/5.0/perl-5.42.0.tar.gz -o /tmp/perl-5.42.0.tar.gz
+          tar -xzf /tmp/perl-5.42.0.tar.gz -C /tmp
+          cd /tmp/perl-5.42.0
+          ./Configure -des \
+            -Dprefix="$HOME/perl-rc-stack" \
+            -DDEBUGGING \
+            -Duseithreads \
+            -Accflags=-DPERL_RC_STACK
+          make -j"$(nproc)"
+          make install
+      - name: perl -V
+        run: ~/perl-rc-stack/bin/perl -V
+      - name: Configure
+        run: ~/perl-rc-stack/bin/perl Makefile.PL
+      - name: Build
+        run: make
+      - name: Test
         run: make test
