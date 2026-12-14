@@ -15,9 +15,9 @@ getter(self)
   PPCODE:
     CXA_CHECK_ARRAY(self);
     CXAA_OPTIMIZE_ENTERSUB(getter);
-    if ((svp = av_fetch((AV *)SvRV(self), index, 0))) {
-      sp = PL_stack_base + ax - 1;
-      PUSHs(svp[0]);
+    if (LIKELY((svp = av_fetch((AV *)SvRV(self), index, 0)) != NULL)) {
+      ST(0) = svp[0];
+      XSRETURN(1);
     }
     else
       XSRETURN_UNDEF;
@@ -32,10 +32,9 @@ lvalue_accessor(self)
   PPCODE:
     CXA_CHECK_ARRAY(self);
     CXAA_OPTIMIZE_ENTERSUB(lvalue_accessor);
-    if ((svp = av_fetch((AV *)SvRV(self), index, 1))) {
-      SV *sv = *svp;
-      sp = PL_stack_base + ax - 1;
-      PUSHs(sv);
+    if (LIKELY((svp = av_fetch((AV *)SvRV(self), index, 1)) != NULL)) {
+      ST(0) = *svp;
+      XSRETURN(1);
     }
     else
       XSRETURN_UNDEF;
@@ -51,8 +50,10 @@ setter(self, newvalue)
     CXA_CHECK_ARRAY(self);
     CXAA_OPTIMIZE_ENTERSUB(setter);
     CXSA_ARRAY_STORE((AV *)SvRV(self), index, newvalue);
-    sp = PL_stack_base + ax - 1;
-    PUSHs(newvalue);
+    if (GIMME_V == G_VOID)
+      XSRETURN_EMPTY;
+    ST(0) = newvalue;
+    XSRETURN(1);
 
 void
 chained_setter(self, newvalue)
@@ -65,8 +66,10 @@ chained_setter(self, newvalue)
     CXA_CHECK_ARRAY(self);
     CXAA_OPTIMIZE_ENTERSUB(chained_setter);
     CXSA_ARRAY_STORE((AV *)SvRV(self), index, newvalue);
-    sp = PL_stack_base + ax - 1;
-    PUSHs(self);
+    if (GIMME_V == G_VOID)
+      XSRETURN_EMPTY;
+    ST(0) = self;
+    XSRETURN(1);
 
 void
 accessor(self, ...)
@@ -81,13 +84,15 @@ accessor(self, ...)
     if (items > 1) {
       SV* newvalue = ST(1);
       CXSA_ARRAY_STORE((AV *)SvRV(self), index, newvalue);
-      sp = PL_stack_base + ax - 1;
-      PUSHs(newvalue);
+      if (GIMME_V == G_VOID)
+        XSRETURN_EMPTY;
+      ST(0) = newvalue;
+      XSRETURN(1);
     }
     else {
-      if ((svp = av_fetch((AV *)SvRV(self), index, 0))) {
-        sp = PL_stack_base + ax - 1;
-        PUSHs(svp[0]);
+      if (LIKELY((svp = av_fetch((AV *)SvRV(self), index, 0)) != NULL)) {
+        ST(0) = svp[0];
+        XSRETURN(1);
       }
       else
         XSRETURN_UNDEF;
@@ -106,13 +111,15 @@ chained_accessor(self, ...)
     if (items > 1) {
       SV* newvalue = ST(1);
       CXSA_ARRAY_STORE((AV *)SvRV(self), index, newvalue);
-      sp = PL_stack_base + ax - 1;
-      PUSHs(self);
+      if (GIMME_V == G_VOID)
+        XSRETURN_EMPTY;
+      ST(0) = self;
+      XSRETURN(1);
     }
     else {
-      if ((svp = av_fetch((AV *)SvRV(self), index, 0))) {
-        sp = PL_stack_base + ax - 1;
-        PUSHs(svp[0]);
+      if (LIKELY((svp = av_fetch((AV *)SvRV(self), index, 0)) != NULL)) {
+        ST(0) = svp[0];
+        XSRETURN(1);
       }
       else
         XSRETURN_UNDEF;

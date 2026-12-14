@@ -17,9 +17,9 @@ getter(self)
   PPCODE:
     CXA_CHECK_HASH(self);
     CXAH_OPTIMIZE_ENTERSUB(getter);
-    if ((svp = CXSA_HASH_FETCH((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash))) {
-      sp = PL_stack_base + ax - 1;
-      PUSHs(*svp);
+    if (LIKELY((svp = CXSA_HASH_FETCH((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash)) != NULL)) {
+      ST(0) = *svp;
+      XSRETURN(1);
     }
     else
       XSRETURN_UNDEF;
@@ -34,10 +34,9 @@ lvalue_accessor(self)
   PPCODE:
     CXA_CHECK_HASH(self);
     CXAH_OPTIMIZE_ENTERSUB(lvalue_accessor);
-    if ((svp = CXSA_HASH_FETCH_LVALUE((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash))) {
-      SV *sv = *svp;
-      sp = PL_stack_base + ax - 1;
-      PUSHs(sv);
+    if (LIKELY((svp = CXSA_HASH_FETCH_LVALUE((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash)) != NULL)) {
+      ST(0) = *svp;
+      XSRETURN(1);
     }
     else
       XSRETURN_UNDEF;
@@ -53,8 +52,10 @@ setter(self, newvalue)
     CXA_CHECK_HASH(self);
     CXAH_OPTIMIZE_ENTERSUB(setter);
     CXSA_HASH_STORE((HV*)SvRV(self), readfrom, newvalue);
-    sp = PL_stack_base + ax - 1;
-    PUSHs(newvalue);
+    if (GIMME_V == G_VOID)
+      XSRETURN_EMPTY;
+    ST(0) = newvalue;
+    XSRETURN(1);
 
 void
 chained_setter(self, newvalue)
@@ -67,8 +68,10 @@ chained_setter(self, newvalue)
     CXA_CHECK_HASH(self);
     CXAH_OPTIMIZE_ENTERSUB(chained_setter);
     CXSA_HASH_STORE((HV*)SvRV(self), readfrom, newvalue);
-    sp = PL_stack_base + ax - 1;
-    PUSHs(self);
+    if (GIMME_V == G_VOID)
+      XSRETURN_EMPTY;
+    ST(0) = self;
+    XSRETURN(1);
 
 void
 accessor(self, ...)
@@ -83,13 +86,15 @@ accessor(self, ...)
     if (items > 1) {
       SV* newvalue = ST(1);
       CXSA_HASH_STORE((HV*)SvRV(self), readfrom, newvalue);
-      sp = PL_stack_base + ax - 1;
-      PUSHs(newvalue);
+      if (GIMME_V == G_VOID)
+        XSRETURN_EMPTY;
+      ST(0) = newvalue;
+      XSRETURN(1);
     }
     else {
-      if ((svp = CXSA_HASH_FETCH((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash))) {
-        sp = PL_stack_base + ax - 1;
-        PUSHs(*svp);
+      if (LIKELY((svp = CXSA_HASH_FETCH((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash)) != NULL)) {
+        ST(0) = *svp;
+        XSRETURN(1);
       }
       else
         XSRETURN_UNDEF;
@@ -108,13 +113,15 @@ chained_accessor(self, ...)
     if (items > 1) {
       SV* newvalue = ST(1);
       CXSA_HASH_STORE((HV*)SvRV(self), readfrom, newvalue);
-      sp = PL_stack_base + ax - 1;
-      PUSHs(self);
+      if (GIMME_V == G_VOID)
+        XSRETURN_EMPTY;
+      ST(0) = self;
+      XSRETURN(1);
     }
     else {
-      if ((svp = CXSA_HASH_FETCH((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash))) {
-        sp = PL_stack_base + ax - 1;
-        PUSHs(*svp);
+      if (LIKELY((svp = CXSA_HASH_FETCH((HV *)SvRV(self), readfrom->key, readfrom->len, readfrom->hash)) != NULL)) {
+        ST(0) = *svp;
+        XSRETURN(1);
       }
       else
         XSRETURN_UNDEF;
