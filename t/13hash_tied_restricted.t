@@ -1,7 +1,7 @@
 use strict;
 use warnings;
 
-use Test::More tests => 43;
+use Test::More tests => 56;
 use Tie::Hash ();
 use Hash::Util ();
 use Class::XSAccessor ();
@@ -40,12 +40,12 @@ use Class::XSAccessor ();
   package TiedRestrictedObj;
   Class::XSAccessor->import(
     class              => 'TiedRestrictedObj',
-    getters            => { get_a => 'a', get_bad => 'disallowed' },
-    setters            => { set_a => 'a', set_bad => 'disallowed' },
+    getters            => { get_a => 'a', get_b => 'b', get_bad => 'disallowed' },
+    setters            => { set_a => 'a', set_b => 'b', set_bad => 'disallowed' },
     accessors          => { acc_a => 'a', acc_bad => 'disallowed' },
-    defined_predicates => { def_a => 'a' },
-    exists_predicates  => { ex_a  => 'a' },
-    lvalue_accessors   => { lv_a  => 'a', lv_bad  => 'disallowed' },
+    defined_predicates => { def_a => 'a', def_b => 'b' },
+    exists_predicates  => { ex_a  => 'a', ex_b  => 'b', ex_bad => 'disallowed' },
+    lvalue_accessors   => { lv_a  => 'a', lv_b  => 'b', lv_bad => 'disallowed' },
   );
   Class::XSAccessor->import(
     class     => 'TiedRestrictedObj',
@@ -163,4 +163,38 @@ SKIP: {
 
   Hash::Util::lock_hash(%$obj);
   is($obj->get_a, 'fixed', 'lock_hash: getter still works');
+}
+
+# 5. Restricted hash placeholders (unset / deleted allowed keys)
+{
+  my $obj = bless { a => 'init' }, 'TiedRestrictedObj';
+  Hash::Util::lock_keys(%$obj, 'a', 'b');
+
+  is($obj->get_b, undef, 'placeholder: getter on unset allowed key returns undef');
+  ok(!$obj->ex_b, 'placeholder: exists_predicate false on unset allowed key');
+  ok(!$obj->def_b, 'placeholder: defined_predicate false on unset allowed key');
+  ok(!$obj->ex_bad, 'restricted hash: exists_predicate false on disallowed key');
+
+  is($obj->set_b('filled'), 'filled', 'placeholder: setter populates unset allowed key');
+  ok($obj->ex_b, 'placeholder: exists_predicate true after set');
+  is($obj->get_b, 'filled', 'placeholder: getter returns populated value');
+
+  delete $obj->{b};
+  ok(!$obj->ex_b, 'placeholder: exists_predicate false after delete');
+  $obj->lv_b = 'via_lv';
+  is($obj->get_b, 'via_lv', 'placeholder: lvalue_accessor repopulates deleted allowed key');
+}
+
+# 6. Hash::Util::FieldHash (PERL_MAGIC_uvar without tie)
+SKIP: {
+  skip 'Hash::Util::FieldHash not available', 4
+    unless eval { require Hash::Util::FieldHash; 1 };
+
+  Hash::Util::FieldHash::fieldhash(my %fh);
+  my $obj = bless \%fh, 'TiedRestrictedObj';
+
+  is($obj->set_a('uvar_val'), 'uvar_val', 'FieldHash: setter stores value');
+  is($obj->get_a, 'uvar_val', 'FieldHash: getter reads value');
+  ok($obj->ex_a, 'FieldHash: exists_predicate true');
+  ok($obj->def_a, 'FieldHash: defined_predicate true');
 }

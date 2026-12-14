@@ -1,7 +1,7 @@
 use strict;
 use warnings;
 
-use Test::More tests => 29;
+use Test::More tests => 34;
 use Class::XSAccessor ();
 
 my $wide_key      = "\x{2603}";          # SNOWMAN
@@ -124,4 +124,16 @@ my $empty_key     = "";
   is($obj->get_wide, undef, 'missing wide key getter returns undef');
   ok(!$obj->ex_wide, 'missing wide key exists_predicate is false');
   ok(!$obj->def_wide, 'missing wide key defined_predicate is false');
+}
+
+# 6. HVhek_WASUTF8 key-flag handling on write
+{
+  my $obj = UTF8HashTest->new();
+  $obj->{$upgraded_key} = 'was_utf8_val';
+  is($obj->get_latin1, 'was_utf8_val', 'WASUTF8: latin1 getter reads upgraded key');
+  ok($obj->ex_upgraded, 'WASUTF8: exists_predicate true');
+  is($obj->set_latin1('overwritten'), 'overwritten', 'WASUTF8: latin1 setter returns new value');
+  is($obj->get_latin1, 'overwritten', 'WASUTF8: latin1 getter sees overwritten value');
+  my ($stored_k) = keys %$obj;
+  ok(!utf8::is_utf8($stored_k), 'WASUTF8: key flag cleared after non-UTF8 write');
 }
