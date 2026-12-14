@@ -435,9 +435,7 @@ STMT_START {                                                                \
 STMT_START {                                                                 \
   if ((IV)(obj_array_index) < 0 || (IV)(obj_array_index) > 10000000)         \
     croak("Invalid array index %" IVdf ": must be between 0 and 10000000", (IV)(obj_array_index)); \
-  const U32 function_index = get_internal_array_index((I32)obj_array_index); \
-  INSTALL_NEW_CV_WITH_INDEX(name, xsub, function_index);                     \
-  CXSAccessor_arrayindices[function_index] = (I32)(obj_array_index);         \
+  INSTALL_NEW_CV_WITH_INDEX(name, xsub, (I32)(obj_array_index));             \
 } STMT_END
 
 /* Install a new XSUB under 'name' and set the function index attribute

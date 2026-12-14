@@ -9,15 +9,13 @@ getter(self)
     SV* self;
   ALIAS:
   INIT:
-    /* Get the array index from the global storage */
-    /* ix is the magic integer variable that is set by the perl guts for us.
-     * We uses it to identify the currently running alias of the accessor. Gollum! */
-    const I32 index = CXSAccessor_arrayindices[ix];
+    /* ix is the array index stored in XSANY.any_i32 */
+    const I32 index = ix;
     SV** svp;
   PPCODE:
     CXA_CHECK_ARRAY(self);
     CXAA_OPTIMIZE_ENTERSUB(getter);
-    if ((svp = av_fetch((AV *)SvRV(self), index, 1)))
+    if ((svp = av_fetch((AV *)SvRV(self), index, 0)))
       PUSHs(svp[0]);
     else
       XSRETURN_UNDEF;
@@ -27,10 +25,7 @@ lvalue_accessor(self)
     SV* self;
   ALIAS:
   INIT:
-    /* Get the array index from the global storage */
-    /* ix is the magic integer variable that is set by the perl guts for us.
-     * We uses it to identify the currently running alias of the accessor. Gollum! */
-    const I32 index = CXSAccessor_arrayindices[ix];
+    const I32 index = ix;
     SV** svp;
   PPCODE:
     CXA_CHECK_ARRAY(self);
@@ -49,10 +44,7 @@ setter(self, newvalue)
     SV* newvalue;
   ALIAS:
   INIT:
-    /* Get the array index from the global storage */
-    /* ix is the magic integer variable that is set by the perl guts for us.
-     * We uses it to identify the currently running alias of the accessor. Gollum! */
-    const I32 index = CXSAccessor_arrayindices[ix];
+    const I32 index = ix;
   PPCODE:
     CXA_CHECK_ARRAY(self);
     CXAA_OPTIMIZE_ENTERSUB(setter);
@@ -66,10 +58,7 @@ chained_setter(self, newvalue)
     SV* newvalue;
   ALIAS:
   INIT:
-    /* Get the array index from the global storage */
-    /* ix is the magic integer variable that is set by the perl guts for us.
-     * We uses it to identify the currently running alias of the accessor. Gollum! */
-    const I32 index = CXSAccessor_arrayindices[ix];
+    const I32 index = ix;
   PPCODE:
     CXA_CHECK_ARRAY(self);
     CXAA_OPTIMIZE_ENTERSUB(chained_setter);
@@ -82,10 +71,7 @@ accessor(self, ...)
     SV* self;
   ALIAS:
   INIT:
-    /* Get the array index from the global storage */
-    /* ix is the magic integer variable that is set by the perl guts for us.
-     * We uses it to identify the currently running alias of the accessor. Gollum! */
-    const I32 index = CXSAccessor_arrayindices[ix];
+    const I32 index = ix;
     SV** svp;
   PPCODE:
     CXA_CHECK_ARRAY(self);
@@ -97,7 +83,7 @@ accessor(self, ...)
       PUSHs(newvalue);
     }
     else {
-      if ((svp = av_fetch((AV *)SvRV(self), index, 1)))
+      if ((svp = av_fetch((AV *)SvRV(self), index, 0)))
         PUSHs(svp[0]);
       else
         XSRETURN_UNDEF;
@@ -108,10 +94,7 @@ chained_accessor(self, ...)
     SV* self;
   ALIAS:
   INIT:
-    /* Get the array index from the global storage */
-    /* ix is the magic integer variable that is set by the perl guts for us.
-     * We uses it to identify the currently running alias of the accessor. Gollum! */
-    const I32 index = CXSAccessor_arrayindices[ix];
+    const I32 index = ix;
     SV** svp;
   PPCODE:
     CXA_CHECK_ARRAY(self);
@@ -123,7 +106,7 @@ chained_accessor(self, ...)
       PUSHs(self);
     }
     else {
-      if ((svp = av_fetch((AV *)SvRV(self), index, 1)))
+      if ((svp = av_fetch((AV *)SvRV(self), index, 0)))
         PUSHs(svp[0]);
       else
         XSRETURN_UNDEF;
@@ -134,15 +117,12 @@ predicate(self)
     SV* self;
   ALIAS:
   INIT:
-    /* Get the array index from the global storage */
-    /* ix is the magic integer variable that is set by the perl guts for us.
-     * We uses it to identify the currently running alias of the accessor. Gollum! */
-    const I32 index = CXSAccessor_arrayindices[ix];
+    const I32 index = ix;
     SV** svp;
   PPCODE:
     CXA_CHECK_ARRAY(self);
     CXAA_OPTIMIZE_ENTERSUB(predicate);
-    if ( (svp = av_fetch((AV *)SvRV(self), index, 1)) && SvOK(svp[0]) )
+    if ( (svp = av_fetch((AV *)SvRV(self), index, 0)) && SvOK(svp[0]) )
       XSRETURN_YES;
     else
       XSRETURN_NO;
@@ -201,7 +181,6 @@ newxs_getter(namesv, index)
       break;
     case 1: /* newxs_lvalue_accessor */
       {
-        CV* cv;
         INSTALL_NEW_CV_ARRAY_OBJ(name, CXAA(lvalue_accessor), index);
         /* Make the CV lvalue-able. "cv" was set by the previous macro */
         CvLVALUE_on(cv);
