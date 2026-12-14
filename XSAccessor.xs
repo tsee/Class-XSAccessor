@@ -15,36 +15,9 @@
 /* want this eeaarly, before perl spits in the soup with XSUB.h */
 #include "cxsa_memory.h"
 
-/*
- * Quoting chocolateboy from his Method::Lexical module at 2009-02-08:
- *
- * for binary compatibility (see perlapi.h), XS modules perform a function call to
- * access each and every interpreter variable. So, for instance, an innocuous-looking
- * reference to PL_op becomes:
- *
- *     (*Perl_Iop_ptr(my_perl))
- *
- * This (obviously) impacts performance. Internally, PL_op is accessed as:
- *
- *     my_perl->Iop
- *
- * (in threaded/multiplicity builds (see intrpvar.h)), which is significantly faster.
- *
- * defining PERL_CORE gets us the fast version, at the expense of a future maintenance release
- * possibly breaking things: https://groups.google.com/group/perl.perl5.porters/browse_thread/thread/9ec0da3f02b3b5a
- *
- * Rather than globally defining PERL_CORE, which pokes its fingers into various headers, exposing
- * internals we'd rather not see, just define it for XSUB.h, which includes
- * perlapi.h, which imposes the speed limit.
- */
-
-#if defined(WIN32) || defined(PERL_RC_STACK) /* thanks to Andy Grundman for pointing out problems with this on ActivePerl >= 5.10 */
+/* Modern Perls (5.14+) with PERL_NO_GET_CONTEXT already access interpreter
+ * fields directly without needing the legacy PERL_CORE hack around XSUB.h. */
 #include "XSUB.h"
-#else /* not WIN32 / PERL_RC_STACK */
-#define PERL_CORE
-#include "XSUB.h"
-#undef PERL_CORE
-#endif
 
 #define NEED_croak_xs_usage
 #include "ppport.h"
